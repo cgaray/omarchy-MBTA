@@ -5,7 +5,7 @@ departure across your stations; click it for a full departure board — subway,
 Silver Line, bus, commuter rail, and ferry, with real-time countdowns and the
 MBTA's official route colors.
 
-![preview](preview.png)
+![The departure board for two stations, with the Red Line to Ashmont open beside it](preview.png)
 
 ## Install
 

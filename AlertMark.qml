@@ -11,7 +11,8 @@ Rectangle {
   readonly property color tint: root.level === "severe" ? Commons.Color.urgent
     : (root.level === "warning"
       ? (Commons.Color.warning !== undefined ? Commons.Color.warning : "#E0A030")
-      : Commons.Color.muted)
+      // Not muted: some themes make it too dark to read as text.
+      : Commons.Color.accent)
 
   width: Style.space(16)
   height: width

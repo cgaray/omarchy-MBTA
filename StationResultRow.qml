@@ -50,7 +50,7 @@ Rectangle {
       visible: root.distanceText !== ""
       text: root.distanceText
       textFormat: Text.PlainText
-      color: Commons.Color.muted
+      color: Qt.alpha(Commons.Color.foreground, 0.62)
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
       anchors.verticalCenter: parent.verticalCenter
