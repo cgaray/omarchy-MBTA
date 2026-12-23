@@ -38,7 +38,8 @@ function prediction(id, opts) {
     type: "prediction",
     attributes: {
       arrival_time: opts.arrival || null,
-      departure_time: opts.departure || null,
+      // Null only where a trip ends, so default to leaving on arrival.
+      departure_time: opts.departure === undefined ? opts.arrival || null : opts.departure,
       direction_id: opts.direction === undefined ? 0 : opts.direction,
       status: opts.status || null
     },
@@ -78,7 +79,7 @@ function alertPayload(id, effect, entities, severity) {
 function alertBoard() {
   function row(route, trip, stop, headsign, direction, minute) {
     return { routeId: route, tripId: trip, stopId: stop, headsign: headsign,
-      directionId: direction, timeMs: NOW + minute * 60000, status: "", realtime: true }
+      directionId: direction, departureMs: NOW + minute * 60000, status: "", realtime: true }
   }
   return Mbta.buildBoard([
     row("Red", "t1", "place-dwnxg", "Ashmont", 0, 2),
@@ -239,6 +240,7 @@ var cases = [
       ]
     }
     payload.data[1].attributes.arrival_time = new Date(NOW - 20 * 1000).toISOString()
+    payload.data[1].attributes.departure_time = new Date(NOW - 5 * 1000).toISOString()
     var rows = Mbta.collectRows(payload, NOW, true)
     assert.strictEqual(rows.length, 2)
     assert.strictEqual(rows[0].timeMs < rows[1].timeMs, true)
@@ -320,7 +322,7 @@ var cases = [
   ["buildBoard reports each stop's own overflow count", function() {
     function row(stopId, minute) {
       return { routeId: "Red", tripId: "t", stopId: stopId, headsign: "Alewife",
-        directionId: 1, timeMs: NOW + minute * 60000, status: "", realtime: true }
+        directionId: 1, departureMs: NOW + minute * 60000, status: "", realtime: true }
     }
     var rows = [row("a", 1), row("a", 2), row("a", 3), row("b", 4)]
     var board = Mbta.buildBoard(rows, Mbta.indexIncluded([]), ["a", "b"], NOW, 1)
@@ -382,7 +384,7 @@ var cases = [
       includedStop("stop-a", "Arlington Heights", null)
     ])
     var rows = [{ routeId: "77", tripId: "past", stopId: "stop-a", headsign: "Harvard",
-      directionId: 1, timeMs: NOW - 1000, status: "", realtime: true }]
+      directionId: 1, departureMs: NOW - 1000, status: "", realtime: true }]
     var board = Mbta.buildBoard(rows, index, ["stop-a"], NOW, 3)
     assert.strictEqual(board.stops[0].groups.length, 0)
   }],
@@ -430,12 +432,71 @@ var cases = [
   }],
 
   ["scheduleWindow covers two hours through the schedule cache lifetime", function() {
-    var win = Mbta.scheduleWindow(new Date(2026, 7, 22, 7, 42))
+    var win = Mbta.scheduleWindow(new Date("2026-08-22T07:42:00-04:00"))
     assert.strictEqual(win.min, "07:42")
     assert.strictEqual(win.max, "09:47")
     assert.strictEqual(win.date, "2026-08-22")
-    var overnight = Mbta.scheduleWindow(new Date(2026, 7, 22, 23, 42))
+    var overnight = Mbta.scheduleWindow(new Date("2026-08-22T23:42:00-04:00"))
     assert.deepStrictEqual(overnight, { date: "2026-08-22", min: "23:42", max: "25:47" })
+  }],
+
+  ["scheduleWindow follows Boston time across midnight and clock changes", function() {
+    function at(iso) { return Mbta.scheduleWindow(new Date(iso)) }
+    // Winter, given in another zone: 19:00 in Los Angeles is 22:00 in Boston.
+    assert.deepStrictEqual(at("2026-12-23T19:00:00-08:00"), { date: "2026-12-23", min: "22:00", max: "24:05" })
+    // After midnight still belongs to the previous service day, even at New Year.
+    assert.deepStrictEqual(at("2027-01-01T01:30:00-05:00"), { date: "2026-12-31", min: "25:30", max: "27:35" })
+    // Daylight time starts 2026-03-08 and ends 2026-11-01, both at 2:00.
+    assert.strictEqual(at("2026-03-08T06:59:00Z").min, "25:59")
+    assert.strictEqual(at("2026-03-08T07:00:00Z").min, "03:00")
+    assert.strictEqual(at("2026-11-01T05:59:00Z").min, "25:59")
+    assert.strictEqual(at("2026-11-01T06:00:00Z").min, "25:00")
+  }],
+
+  ["trips that end at the stop are not departures", function() {
+    var rows = Mbta.collectRows({ data: [
+      prediction("ends", { route: "CR-Lowell", stop: "NS", arrival: iso(3), departure: null }),
+      prediction("starts", { route: "CR-Lowell", stop: "NS", arrival: null, departure: iso(8) })
+    ] }, NOW, true)
+    assert.deepStrictEqual(rows.map(function(row) { return row.tripId }), ["starts-trip"])
+  }],
+
+  ["a train waiting at the platform stays until it departs", function() {
+    var payload = { data: [
+      prediction("waiting", { route: "Red", stop: "place-x", arrival: iso(1), departure: iso(6) }),
+      prediction("next", { route: "Red", stop: "place-x", arrival: iso(4) })
+    ] }
+    var index = Mbta.indexIncluded([])
+    function board(rows, now) { return Mbta.buildBoard(rows, index, ["place-x"], now, 3) }
+    function trips(value) {
+      return value.stops[0].groups.map(function(g) { return g.times.map(function(t) { return t.tripId }) })
+    }
+    var rows = Mbta.collectRows(payload, NOW, true)
+    assert.deepStrictEqual(trips(board(rows, NOW)), [["waiting-trip", "next-trip"]])
+    // It arrives between fetches: re-timed to its departure, and re-ordered.
+    var later = board(rows, NOW + 2 * 60000)
+    assert.deepStrictEqual(trips(later), [["next-trip", "waiting-trip"]])
+    assert.strictEqual(later.nextMs, NOW + 4 * 60000)
+    // The same train fetched while already waiting.
+    assert.strictEqual(Mbta.collectRows(payload, NOW + 5 * 60000, true).length, 1)
+    assert.strictEqual(Mbta.collectRows(payload, NOW + 7 * 60000, true).length, 0)
+  }],
+
+  ["both sides of a street stay searchable and tell apart", function() {
+    function stop(id, name, parent) {
+      return { id: id, attributes: { name: name, municipality: "Cambridge" },
+        relationships: { parent_station: { data: parent ? { id: parent } : null } } }
+    }
+    var list = Mbta.dedupeStops([
+      stop("101", "Mass Ave @ Sidney St"), stop("73", "Mass Ave @ Sidney St"),
+      stop("5", "Main St"), stop("9070", "Central"), stop("70069", "Central", "place-cntsq"),
+      stop("place-cntsq", "Central")
+    ])
+    var hits = Mbta.filterStations(list, "mass", 16)
+    assert.deepStrictEqual(hits.map(function(h) { return h.id }), ["101", "73"])
+    assert.strictEqual(Mbta.stationLabel(hits[0], ", "), "Mass Ave @ Sidney St, Cambridge, stop 101")
+    assert.strictEqual(Mbta.stationLabel(Mbta.filterStations(list, "main", 16)[0], ", "), "Main St, Cambridge")
+    assert.deepStrictEqual(Mbta.filterStations(list, "central", 16).map(function(h) { return h.id }), ["place-cntsq"])
   }],
 
   ["filterStations ranks prefix over substring", function() {
@@ -459,7 +520,7 @@ var cases = [
   ["name search surfaces street bus stops, including Appleton St in Arlington", function() {
     var list = loadFixture("slim-stops.json").data
     assert.strictEqual(list.length, 8044)
-    var hits = Mbta.filterStations(list, "appleton", 16)
+    var hits = Mbta.filterStations(list, "appleton", 40)
     assert.ok(hits.length > 0)
     assert.ok(hits.some(function(h) { return h.id === "2291" && h.name === "Massachusetts Ave opp Appleton St" }))
     // Station names stay deduped even with platforms in the mix.

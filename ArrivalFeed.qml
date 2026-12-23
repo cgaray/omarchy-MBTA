@@ -65,7 +65,7 @@ Item {
   function demand() {
     return {
       jobId: "arrivals",
-      revision: Mbta.serializeStopIds(root.configuredStopIds),
+      revision: root.stopsRevision,
       mode: "interval",
       enabled: root.configuredStopIds.length > 0,
       ready: true,
@@ -164,12 +164,16 @@ Item {
     root.reconcilePolling()
   }
 
-  onConfiguredStopIdsChanged: {
+  // Every settings write rebuilds the configuredStopIds array, so watch its
+  // content: pinning a row must not throw away the alerts.
+  readonly property string stopsRevision: Mbta.serializeStopIds(configuredStopIds)
+  onStopsRevisionChanged: {
     root.requests.cancelOwner(alertOwner)
     root.alerts = []
     root.rebuildBoard()
     root.reconcilePolling()
   }
+  onPerGroupCapChanged: root.rebuildBoard()
   onRefreshSecChanged: root.reconcilePolling()
   onNowMsChanged: {
     if (root.board && !isNaN(root.board.nextMs) && root.board.nextMs <= root.nowMs)

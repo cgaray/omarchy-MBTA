@@ -5,7 +5,7 @@ var Api = require("../MbtaApi.js").create()
 
 function arrivalPayload(type) {
   return JSON.stringify({ data: [{ id: "row-1", type: type, attributes: {
-    arrival_time: "2026-08-23T12:10:00Z", direction_id: 0
+    arrival_time: "2026-08-23T12:10:00Z", departure_time: "2026-08-23T12:11:00Z", direction_id: 0
   }, relationships: {
     route: { data: { id: "Red" } }, trip: { data: { id: "trip-1" } },
     stop: { data: { id: "70077" } }
@@ -28,7 +28,7 @@ assert.strictEqual(Api.accept(schedules, arrivalPayload("schedule")).realtime, f
 var stations = Api.stations()
 assert.deepStrictEqual(Api.accept(stations, JSON.stringify({ data: [{
   id: "place-davis", type: "stop", attributes: { name: "Davis", municipality: "Somerville" }
-}] })), [{ id: "place-davis", name: "Davis", municipality: "Somerville", rank: 0 }])
+}] })), [{ id: "place-davis", name: "Davis", municipality: "Somerville", rank: 0, detail: "" }])
 
 // Route+direction variants can share labels, but exact stop order is a trip
 // property. Cache identity therefore stays the exact trip id.

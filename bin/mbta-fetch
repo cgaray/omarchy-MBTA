@@ -51,6 +51,8 @@ def update_rate_state(mutator):
             state = json.loads(raw) if raw else {}
         except (ValueError, OSError):
             state = {}
+        if not isinstance(state, dict) or not isinstance(state.get("timestamps", []), list):
+            state = {}
         result = mutator(state)
         encoded = json.dumps(state, separators=(",", ":")).encode("ascii")
         os.lseek(fd, 0, os.SEEK_SET)
@@ -64,11 +66,18 @@ def update_rate_state(mutator):
 def reserve_mbta_request(timeout):
     now = time.time()
 
+    # Nothing legitimate lies more than one window ahead. Later times mean the
+    # clock was set back, and would otherwise block every request until then.
+    def plausible(value):
+        return (isinstance(value, (int, float))
+                and now - MBTA_RATE_WINDOW < value <= now + MBTA_RATE_WINDOW)
+
     def reserve(state):
-        timestamps = [float(value) for value in state.get("timestamps", [])
-                      if isinstance(value, (int, float)) and float(value) > now - MBTA_RATE_WINDOW]
-        timestamps.sort()
-        blocked_until = float(state.get("blockedUntil", 0) or 0)
+        timestamps = sorted(float(value) for value in state.get("timestamps", [])
+                            if plausible(value))
+        blocked_until = state.get("blockedUntil", 0)
+        if not plausible(blocked_until):
+            blocked_until = 0
         scheduled = max(now, blocked_until)
         if len(timestamps) >= MBTA_RATE_LIMIT:
             scheduled = max(scheduled, timestamps[-MBTA_RATE_LIMIT] + MBTA_RATE_WINDOW)
@@ -95,7 +104,7 @@ def block_mbta_requests(headers):
         reset = float(headers.get("x-ratelimit-reset", 0) or 0)
     except (TypeError, ValueError):
         reset = time.time() + MBTA_RATE_WINDOW
-    if reset <= time.time():
+    if not time.time() < reset <= time.time() + MBTA_RATE_WINDOW:
         reset = time.time() + MBTA_RATE_WINDOW
 
     def block(state):

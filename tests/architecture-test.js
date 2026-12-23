@@ -24,6 +24,18 @@ var again = Polling.reconcile(polling, 60100, [demand()])
 assert.deepStrictEqual(again.effects, [])
 assert.strictEqual(again.nextWakeMs, null)
 
+// Setting the clock back must not postpone the next poll until it catches up.
+var interval = demand({ mode: "interval", everyMs: 60000 })
+polling = Polling.create()
+first = Polling.reconcile(polling, 7200000, [interval])
+polling = Polling.complete(first.state, 7200000,
+  { token: first.effects[0].token, disposition: "success" }).state
+assert.strictEqual(Polling.reconcile(polling, 7230000, [interval]).effects.length, 0)
+assert.strictEqual(Polling.reconcile(polling, 3600000, [interval]).effects[0].type, "start")
+var clockCache = Cache.create({ alerts: { maxEntries: 1, ttlMs: 1000 } })
+clockCache.put("alerts", "a", "raw", 7200000)
+assert.strictEqual(clockCache.get("alerts", "a", 3600000).hit, false)
+
 // Hiding an active line cancels its in-flight poll and schedules no hidden work.
 var active = Activity.derive({ loaded: true, opened: true, managing: false,
   lineSelected: true, sideBySide: true })
