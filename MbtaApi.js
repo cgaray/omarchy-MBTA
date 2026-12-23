@@ -136,10 +136,7 @@ function create(domain) {
       return Mbta.dedupeStops(payload.data)
     case "exact-trip-stops":
       payload = parseJson(raw, request.kind)
-      if (!payload.data || !payload.data.relationships
-          || !payload.data.relationships.stops
-          || !Array.isArray(payload.data.relationships.stops.data)
-          || !Array.isArray(payload.included))
+      if (!Mbta.lineStopRefs(payload) || !Array.isArray(payload.included))
         throw new Error("exact-trip-stops returned invalid relationships")
       return Mbta.parseLineStops(payload)
     case "vehicles":

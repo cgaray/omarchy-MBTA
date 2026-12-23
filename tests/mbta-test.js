@@ -317,6 +317,38 @@ var cases = [
     assert.strictEqual(board.stops[0].groups[0].more, 2)
   }],
 
+  ["buildBoard borrows a scheduled trip's stop order for added trips", function() {
+    function row(trip, minute, overrides) {
+      return Object.assign({ routeId: "Green-D", tripId: trip, stopId: "a",
+        headsign: "Union Square", directionId: 1, timeMs: NOW + minute * 60000,
+        status: "", realtime: true }, overrides || {})
+    }
+    function groups(rows, cap) {
+      return Mbta.buildBoard(rows, Mbta.indexIncluded([]), ["a", "b"], NOW, cap).stops[0].groups
+    }
+    // The scheduled trip sits past the display cap, behind near misses that
+    // differ only in headsign, direction, route, or station.
+    var group = groups([
+      row("ADDED-1", 1),
+      row("other-headsign", 2, { headsign: "North Station" }),
+      row("other-direction", 3, { directionId: 0 }),
+      row("other-route", 4, { routeId: "Green-E" }),
+      row("other-stop", 5, { stopId: "b" }),
+      row("", 6), row("ADDED-2", 7), row("80072440", 8), row("80072441", 9)
+    ], 1)[0]
+    assert.strictEqual(group.tripId, "ADDED-1")
+    assert.strictEqual(group.stopOrderTripId, "80072440")
+    assert.deepStrictEqual(group.times.map(function(t) { return t.tripId }), ["ADDED-1"])
+    assert.strictEqual(group.more, 4)
+
+    // A scheduled first trip keeps its own stop order.
+    assert.strictEqual(groups([row("80072440", 1), row("ADDED-1", 2), row("80072441", 3)], 3)[0]
+      .stopOrderTripId, "80072440")
+    // With nothing scheduled the added trip stands, for the pattern fallback.
+    assert.strictEqual(groups([row("ADDED-1", 1), row("ADDED-2", 2)], 3)[0]
+      .stopOrderTripId, "ADDED-1")
+  }],
+
   ["buildBoard reports each stop's own overflow count", function() {
     function row(stopId, minute) {
       return { routeId: "Red", tripId: "t", stopId: stopId, headsign: "Alewife",

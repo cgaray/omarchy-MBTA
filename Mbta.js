@@ -100,10 +100,22 @@ function stationsUrl() {
 
 // ---- Strip map (tap a line row to see the route with live vehicles) ----
 
-// Ordered stops for one direction of a route.
+// Trips the MBTA adds in real time have no schedule, so the API lists no stops
+// for them. They still name the route pattern they follow.
+function isAddedTrip(tripId) {
+  return String(tripId || "").indexOf("ADDED-") === 0
+}
+
+// Ordered stops for one trip. An added trip asks for its route pattern's
+// representative trip in the same request, so it costs no extra budget.
 function lineStopsUrl(tripId) {
-  return API_BASE + "/trips/" + encodeURIComponent(boundedText(tripId, 100))
-    + "?include=stops"
+  var url = API_BASE + "/trips/" + encodeURIComponent(boundedText(tripId, 100))
+  if (isAddedTrip(tripId))
+    return url + "?include=stops,route_pattern.representative_trip.stops"
+      + "&fields%5Btrip%5D=stops"
+      + "&fields%5Broute_pattern%5D=representative_trip"
+      + "&fields%5Bstop%5D=name,parent_station"
+  return url + "?include=stops"
     + "&fields%5Btrip%5D=stops"
     + "&fields%5Bstop%5D=name,parent_station"
 }
@@ -118,6 +130,31 @@ function vehiclesUrl(routeId, directionId) {
     + "&fields%5Bstop%5D=parent_station"
 }
 
+function relatedData(resource, name) {
+  var relationship = resource && resource.relationships && resource.relationships[name]
+  return relationship ? relationship.data : undefined
+}
+
+// The trip's own stop refs or, when it has none, those of the representative
+// trip of its route pattern. Null when the payload carries neither.
+function lineStopRefs(payload) {
+  var trip = payload && payload.data
+  var own = relatedData(trip, "stops")
+  if (Array.isArray(own) && own.length) return own
+
+  var index = dictionary()
+  var included = boundedList(payload && payload.included, 1000)
+  for (var i = 0; i < included.length; i++)
+    if (included[i] && included[i].id)
+      index[String(included[i].type) + "|" + String(included[i].id)] = included[i]
+  var patternRef = relatedData(trip, "route_pattern")
+  var pattern = patternRef ? index["route_pattern|" + String(patternRef.id)] : null
+  var tripRef = relatedData(pattern, "representative_trip")
+  var borrowed = tripRef ? relatedData(index["trip|" + String(tripRef.id)], "stops") : null
+  if (Array.isArray(borrowed) && borrowed.length) return borrowed
+  return Array.isArray(own) ? own : null
+}
+
 function parseLineStops(payload) {
   var included = boundedList(payload && payload.included, 1000)
   var stopsById = dictionary()
@@ -126,9 +163,7 @@ function parseLineStops(payload) {
     if (includedStop && includedStop.type === "stop" && includedStop.id)
       stopsById[includedStop.id] = includedStop
   }
-  var relationships = payload && payload.data && payload.data.relationships
-  var stopRefs = boundedList(relationships && relationships.stops
-    && relationships.stops.data, 500)
+  var stopRefs = boundedList(lineStopRefs(payload), 500)
   var out = []
   for (var s = 0; s < stopRefs.length; s++) {
     var stop = stopsById[stopRefs[s].id]
@@ -635,6 +670,7 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
         routeId: row.routeId,
         directionId: row.directionId,
         tripId: row.tripId,
+        stopOrderTripId: row.tripId,
         headsign: row.headsign,
         badge: routeBadge(route),
         routeType: route && route.attributes ? parseInt(String(route.attributes.type), 10) : -1,
@@ -643,6 +679,10 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
       }
       groups.push(group)
     }
+    // Added trips carry no stop order; borrow the group's first scheduled trip,
+    // looking past the display cap.
+    if (isAddedTrip(group.stopOrderTripId) && row.tripId && !isAddedTrip(row.tripId))
+      group.stopOrderTripId = row.tripId
     if (group.times.length < limit) {
       group.times.push({
         ms: row.timeMs,
@@ -984,6 +1024,8 @@ if (typeof module !== "undefined") {
     parseAlerts: parseAlerts,
     placeAlerts: placeAlerts,
     lineAlerts: lineAlerts,
+    isAddedTrip: isAddedTrip,
+    lineStopRefs: lineStopRefs,
     parseLineStops: parseLineStops,
     parseVehicles: parseVehicles,
     indexIncluded: indexIncluded,
