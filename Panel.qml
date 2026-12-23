@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "PanelActivity.js" as PanelActivity
 
@@ -10,7 +11,6 @@ Panel {
   manageIpc: false
 
   property var anchorItem: null
-  property bool openedFromHotkey: false
 
   // The bar tracks the widget mounted in its slot — BarWidget.qml — not this
   // nested panel. Everything the bar identifies a panel by has to be that
@@ -61,45 +61,24 @@ Panel {
   }
 
   function open() {
-    openedFromHotkey = false
-    setCenterHoverRevealSuppressed(false)
     root.controller.show()
-    if (feed) {
-      feed.refreshIfStale()
-    }
-  }
-
-  function openFromHotkey() {
-    openedFromHotkey = true
-    root.controller.show()
-    if (feed) {
-      feed.refreshIfStale()
-    }
-    Qt.callLater(function() {
-      if (root.opened) setCenterHoverRevealSuppressed(true)
-    })
+    if (feed) feed.refreshIfStale()
   }
 
   function close() {
-    setCenterHoverRevealSuppressed(false)
     if (root.managing) panelSession.stopManaging()
     root.controller.hide()
   }
 
   function toggle() {
     if (root.opened) root.close()
-    else root.openFromHotkey()
+    else root.open()
   }
 
   function switchPanel(direction) {
     if (root.bar && typeof root.bar.switchPanelFrom === "function")
       return root.bar.switchPanelFrom(root.barIdentity, direction)
     return false
-  }
-
-  function setCenterHoverRevealSuppressed(value) {
-    if (root.bar && "centerHoverRevealSuppressed" in root.bar)
-      root.bar.centerHoverRevealSuppressed = value
   }
 
   function updatedLabel() {
@@ -183,9 +162,9 @@ Panel {
               width: liveState.implicitWidth + Style.space(13)
               height: Style.space(18)
               radius: height / 2
-              color: Qt.alpha(root.scheduledMode ? Color.muted : "#42D392", 0.11)
+              color: Qt.alpha(root.scheduledMode ? Commons.Color.muted : "#42D392", 0.11)
               border.width: 1
-              border.color: Qt.alpha(root.scheduledMode ? Color.muted : "#42D392", 0.28)
+              border.color: Qt.alpha(root.scheduledMode ? Commons.Color.muted : "#42D392", 0.28)
 
               Row {
                 id: liveState
@@ -197,12 +176,12 @@ Panel {
                   width: Style.space(5)
                   height: width
                   radius: width / 2
-                  color: root.scheduledMode ? Color.muted : "#42D392"
+                  color: root.scheduledMode ? Commons.Color.muted : "#42D392"
                 }
 
                 Text {
                   text: root.loading ? "SYNCING" : (root.scheduledMode ? "SCHEDULED" : "LIVE")
-                  color: root.scheduledMode ? Color.muted : "#42D392"
+                  color: root.scheduledMode ? Commons.Color.muted : "#42D392"
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -222,7 +201,7 @@ Panel {
               var stamp = root.updatedLabel()
               return stamp !== "" ? stationLabel + "  ·  UPDATED " + stamp : stationLabel
             }
-            color: root.errorText !== "" ? Color.urgent : Color.muted
+            color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.letterSpacing: 0.35
@@ -234,11 +213,11 @@ Panel {
           height: Style.space(26)
           width: manageLabel.implicitWidth + Style.space(16)
           radius: height / 2
-          color: root.managing ? Qt.alpha(Color.accent, 0.16)
-            : (manageArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent)
+          color: root.managing ? Qt.alpha(Commons.Color.accent, 0.16)
+            : (manageArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent)
               : Qt.alpha(root.barForeground, 0.045))
           border.width: 1
-          border.color: root.managing ? Qt.alpha(Color.accent, 0.42)
+          border.color: root.managing ? Qt.alpha(Commons.Color.accent, 0.42)
             : Qt.alpha(root.barForeground, 0.12)
           anchors.verticalCenter: parent.verticalCenter
 
@@ -246,7 +225,7 @@ Panel {
             id: manageLabel
             anchors.centerIn: parent
             text: root.managing ? "Done" : "Manage stations"
-            color: root.managing ? Color.accent : root.barForeground
+            color: root.managing ? Commons.Color.accent : root.barForeground
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: root.managing
@@ -270,7 +249,7 @@ Panel {
           width: Style.space(28)
           height: Style.space(26)
           radius: height / 2
-          color: refreshArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent)
+          color: refreshArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent)
             : Qt.alpha(root.barForeground, 0.045)
           border.width: 1
           border.color: Qt.alpha(root.barForeground, 0.12)
@@ -279,7 +258,7 @@ Panel {
           Text {
             anchors.centerIn: parent
             text: "⟳"
-            color: root.loading ? Color.muted : root.barForeground
+            color: root.loading ? Commons.Color.muted : root.barForeground
             font.family: Style.font.family
             font.pixelSize: Style.font.title
 
@@ -307,7 +286,7 @@ Panel {
       Rectangle {
         width: parent.width
         height: 1
-        color: Qt.alpha(Color.foreground, 0.08)
+        color: Qt.alpha(Commons.Color.foreground, 0.08)
       }
 
       // ---- Departure board and one shared line-detail pane.
@@ -419,7 +398,7 @@ Panel {
                     Text {
                       visible: stopSection.modelData.groups.length === 0
                       text: root.scheduledMode ? "No departures" : "No live predictions"
-                      color: Color.muted
+                      color: Commons.Color.muted
                       font.family: Style.font.family
                       font.pixelSize: Style.font.caption
                       font.italic: true
@@ -433,7 +412,7 @@ Panel {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: "No service at your stations right now.\nAdd more stations below or check mbta.com."
-                color: Color.muted
+                color: Commons.Color.muted
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
               }
@@ -457,7 +436,7 @@ Panel {
                 : (parent.height - height) * arrivalsViewport.contentY
                   / (arrivalsViewport.contentHeight - arrivalsViewport.height)
               radius: width / 2
-              color: Color.accent
+              color: Commons.Color.accent
             }
           }
         }
@@ -510,16 +489,16 @@ Panel {
               width: pinLineLabel.implicitWidth + Style.space(12)
               height: Style.space(24)
               radius: height / 2
-              color: pinned ? Qt.alpha(Color.accent, 0.20)
-                : (pinLineArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent) : "transparent")
+              color: pinned ? Qt.alpha(Commons.Color.accent, 0.20)
+                : (pinLineArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : "transparent")
               border.width: 1
-              border.color: pinned ? Color.accent : Qt.alpha(root.barForeground, 0.20)
+              border.color: pinned ? Commons.Color.accent : Qt.alpha(root.barForeground, 0.20)
 
               Text {
                 id: pinLineLabel
                 anchors.centerIn: parent
                 text: parent.pinned ? "Pinned" : "Pin"
-                color: parent.pinned ? Color.accent : root.barForeground
+                color: parent.pinned ? Commons.Color.accent : root.barForeground
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
                 font.bold: parent.pinned
@@ -543,7 +522,7 @@ Panel {
               width: closeLineLabel.implicitWidth + Style.space(12)
               height: Style.space(24)
               radius: height / 2
-              color: closeLineArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent) : "transparent"
+              color: closeLineArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : "transparent"
 
               Text {
                 id: closeLineLabel
@@ -607,14 +586,14 @@ Panel {
               width: modeLabel.implicitWidth + Style.space(16)
               height: Style.space(22)
               radius: height / 2
-              color: active ? Style.selectedFillFor(root.barForeground, Color.accent)
-                            : (modeArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent) : "transparent")
+              color: active ? Style.selectedFillFor(root.barForeground, Commons.Color.accent)
+                            : (modeArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : "transparent")
 
               Text {
                 id: modeLabel
                 anchors.centerIn: parent
                 text: modeTab.modelData.label
-                color: modeTab.active ? Color.accent : root.barForeground
+                color: modeTab.active ? Commons.Color.accent : root.barForeground
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
                 font.bold: modeTab.active
@@ -752,7 +731,7 @@ Panel {
               height: addressField.height * 0.86
               radius: Math.min(4, Style.cornerRadius)
               anchors.verticalCenter: parent.verticalCenter
-              color: locateArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent) : Style.normalFillFor(root.barForeground, Color.accent)
+              color: locateArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : Style.normalFillFor(root.barForeground, Commons.Color.accent)
 
               Text {
                 id: locateLabel
@@ -782,7 +761,7 @@ Panel {
               height: addressField.height * 0.86
               radius: Math.min(4, Style.cornerRadius)
               anchors.verticalCenter: parent.verticalCenter
-              color: findArea.containsMouse ? Style.hoverFillFor(root.barForeground, Color.accent) : Style.selectedAccentFill
+              color: findArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : Style.selectedAccentFill
 
               Text {
                 id: findLabel
@@ -820,7 +799,7 @@ Panel {
               return "Enter an address, paste coordinates, or use ⌖"
             }
             textFormat: Text.PlainText
-            color: root.feed && root.feed.finder.nearbyError !== "" ? Color.urgent : Color.muted
+            color: root.feed && root.feed.finder.nearbyError !== "" ? Commons.Color.urgent : Commons.Color.muted
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
@@ -841,7 +820,7 @@ Panel {
                 height: Style.space(24)
                 radius: Math.min(4, Style.cornerRadius)
                 color: candidateArea.containsMouse
-                  ? Style.hoverFillFor(root.barForeground, Color.accent)
+                  ? Style.hoverFillFor(root.barForeground, Commons.Color.accent)
                   : Qt.alpha(root.barForeground, 0.04)
 
                 Text {
@@ -903,7 +882,7 @@ Panel {
               height: Style.space(22)
               width: chipNameLabel.implicitWidth + removeMark.width + Style.space(16)
               radius: height / 2
-              color: Qt.alpha(Color.accent, 0.14)
+              color: Qt.alpha(Commons.Color.accent, 0.14)
 
               Row {
                 anchors.centerIn: parent
@@ -922,7 +901,7 @@ Panel {
                 Text {
                   id: removeMark
                   text: "✕"
-                  color: Color.muted
+                  color: Commons.Color.muted
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -953,7 +932,7 @@ Panel {
               id: emptyHint
               anchors.centerIn: parent
               text: "No stations yet — search above"
-              color: Color.urgent
+              color: Commons.Color.urgent
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
             }

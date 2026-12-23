@@ -128,8 +128,8 @@ BarWidget {
   property string pendingPanelAction: ""
 
   function open() {
-    if (panelLoader.item && panelLoader.item.openFromHotkey) {
-      panelLoader.item.openFromHotkey()
+    if (panelLoader.item && panelLoader.item.open) {
+      panelLoader.item.open()
       return
     }
     root.pendingPanelAction = "open"
@@ -169,8 +169,8 @@ BarWidget {
     root.injectPanel()
     var action = root.pendingPanelAction
     root.pendingPanelAction = ""
-    if (action === "open" && panelLoader.item && panelLoader.item.openFromHotkey)
-      panelLoader.item.openFromHotkey()
+    if (action === "open" && panelLoader.item && panelLoader.item.open)
+      panelLoader.item.open()
   }
 
   // WidgetButton's default width only accounts for one icon. Reserve the

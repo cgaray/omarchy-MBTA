@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // One station-picker result row (name search and nearby search share it).
 // Pure presentation: props in, pick/hover signals out.
@@ -18,8 +19,8 @@ Rectangle {
   width: parent ? parent.width : 0
   height: Style.space(24)
   radius: Math.min(4, Style.cornerRadius)
-  color: selected ? Style.selectedFillFor(Color.foreground, Color.accent)
-                  : (picked ? Qt.alpha(Color.accent, 0.10) : "transparent")
+  color: selected ? Style.selectedFillFor(Commons.Color.foreground, Commons.Color.accent)
+                  : (picked ? Qt.alpha(Commons.Color.accent, 0.10) : "transparent")
 
   Row {
     anchors.fill: parent
@@ -38,7 +39,7 @@ Rectangle {
             : ""
       textFormat: Text.PlainText
       elide: Text.ElideRight
-      color: Color.foreground
+      color: Commons.Color.foreground
       font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall
       anchors.verticalCenter: parent.verticalCenter
@@ -49,7 +50,7 @@ Rectangle {
       visible: root.distanceText !== ""
       text: root.distanceText
       textFormat: Text.PlainText
-      color: Color.muted
+      color: Commons.Color.muted
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
       anchors.verticalCenter: parent.verticalCenter
@@ -58,7 +59,7 @@ Rectangle {
     Text {
       id: addMark
       text: root.picked ? "✓" : "+"
-      color: root.picked ? Color.accent : Color.foreground
+      color: root.picked ? Commons.Color.accent : Commons.Color.foreground
       font.family: Style.font.family
       font.pixelSize: Style.font.body
       font.bold: true

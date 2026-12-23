@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "Mbta.js" as Mbta
 
 // One departure-board line: route bullet, headsign, then countdown chips.
@@ -10,9 +11,9 @@ Item {
 
   property var group: null
   property real nowMs: 0
-  property color foreground: Color.foreground
-  property color accentColor: Color.accent
-  property color mutedColor: Color.muted
+  property color foreground: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
+  property color mutedColor: Commons.Color.muted
   property bool selected: false
   readonly property color routeColor: root.group && root.group.badge
     ? ("#" + root.group.badge.color) : root.accentColor

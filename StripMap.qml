@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -12,7 +13,7 @@ Item {
   property var vehicles: []
   property bool loading: false
   property string errorText: ""
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property int activeVehicleIndex: -1
   onVehiclesChanged: activeVehicleIndex = -1
   onStopsChanged: activeVehicleIndex = -1
@@ -47,7 +48,7 @@ Item {
 
       Text {
         text: root.loading ? "Loading route…" : (root.vehicles.length + (root.vehicles.length === 1 ? " live vehicle" : " live vehicles"))
-        color: Color.muted
+        color: Commons.Color.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
@@ -67,7 +68,7 @@ Item {
         visible: root.errorText !== "" && !root.blockingError
         width: Math.max(0, parent.width - x)
         text: root.errorText
-        color: Color.urgent
+        color: Commons.Color.urgent
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
@@ -92,7 +93,7 @@ Item {
           id: errorLabel
           visible: root.blockingError
           text: root.errorText
-          color: Color.urgent
+          color: Commons.Color.urgent
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
         }

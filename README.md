@@ -13,6 +13,12 @@ MBTA's official route colors.
 omarchy plugin add https://github.com/cgaray/omarchy-MBTA.git --enable
 ```
 
+Update to the latest version with:
+
+```sh
+omarchy plugin update io.github.cgaray.mbta
+```
+
 ## Usage
 
 - **Bar pill** shows the next departure at any configured stop, or the exact
@@ -97,9 +103,10 @@ The repo is the plugin; sync it into place after edits:
 
 ```sh
 ./dev-sync.sh          # rsync into ~/.config/omarchy/plugins/io.github.cgaray.mbta
-omarchy-restart-shell  # cold reload (rescanPlugins can serve stale QML)
+omarchy-restart-shell  # cold reload, if the automatic plugin reload is not enough
 journalctl --user -t omarchy-shell   # plugin QML errors land here
 ./tests/run.sh         # node tests + contract checks + qmllint
+omarchy plugin validate .   # Omarchy's own manifest checks
 ```
 
 ## Remove
