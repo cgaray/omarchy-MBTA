@@ -13,7 +13,6 @@ Item {
   property real nowMs: 0
   property color foreground: Commons.Color.foreground
   property color accentColor: Commons.Color.accent
-  property color mutedColor: Commons.Color.muted
   property bool selected: false
   property var alerts: []
   // Alerts arrive most serious first, so the first one sets the badge.
@@ -22,12 +21,15 @@ Item {
     ? ("#" + root.group.badge.color) : root.accentColor
   readonly property int hiddenTimeCount: root.group && root.group.times
     ? Math.max(0, root.group.times.length - 3) + Number(root.group.more || 0) : 0
+  // Beside an open line the board is narrow: the destination matters more there
+  // than the third departure.
+  readonly property bool compact: width < Style.space(380)
 
   signal activated()
   signal hoverStateChanged(var group, bool hovered)
 
   property real spacing: Style.space(8)
-  height: Style.space(34)
+  height: Style.space(32)
 
   readonly property string primaryLabel: root.group && root.group.times
     && root.group.times.length > 0 && root.nowMs > 0
@@ -41,87 +43,46 @@ Item {
     + (root.selected ? ", selected" : "")
 
   Rectangle {
-    id: background
     anchors.fill: parent
-    anchors.topMargin: 1
-    anchors.bottomMargin: 1
-    radius: Math.min(6, Style.cornerRadius)
-    color: root.selected ? Qt.alpha(root.routeColor, 0.14)
-      : (rowArea.containsMouse ? Qt.alpha(root.foreground, 0.065) : "transparent")
-    Behavior on color { ColorAnimation { duration: 110 } }
+    anchors.leftMargin: -Style.space(6)
+    anchors.rightMargin: -Style.space(6)
+    radius: Style.cornerRadius
+    color: root.selected ? Qt.alpha(root.routeColor, 0.20)
+      : (rowArea.containsMouse ? Qt.alpha(root.foreground, 0.06) : "transparent")
+    Behavior on color { ColorAnimation { duration: 90 } }
   }
 
-  Rectangle {
-    visible: root.selected
+  // One width for every route, so destinations share a left edge.
+  RouteBadge {
+    id: badge
     anchors.left: parent.left
     anchors.verticalCenter: parent.verticalCenter
-    width: 2
-    height: parent.height - Style.space(10)
-    radius: width / 2
-    color: root.routeColor
+    width: Style.space(56)
+    badgeLabel: root.group ? root.group.badge.label : ""
+    badgeColorHex: root.group ? root.group.badge.color : ""
+    badgeTextHex: root.group ? root.group.badge.textColor : ""
+  }
+
+  Text {
+    anchors.left: badge.right
+    anchors.leftMargin: Style.space(10)
+    anchors.right: notes.left
+    anchors.rightMargin: root.spacing
+    anchors.verticalCenter: parent.verticalCenter
+    text: root.group && root.group.headsign !== "" ? root.group.headsign : "Departures"
+    textFormat: Text.PlainText
+    color: root.foreground
+    font.family: Style.font.family
+    font.pixelSize: Style.font.body
+    elide: Text.ElideRight
   }
 
   Row {
-    id: contentRow
-    anchors.left: parent.left
-    anchors.right: parent.right
+    id: notes
+    anchors.right: times.left
+    anchors.rightMargin: root.spacing
     anchors.verticalCenter: parent.verticalCenter
-    anchors.leftMargin: Style.space(4)
-    anchors.rightMargin: Style.space(2)
-    spacing: root.spacing
-
-    Item {
-      id: badgeSlot
-      width: Style.space(34)
-      height: root.height
-
-      RouteBadge {
-        id: badge
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        badgeLabel: root.group ? root.group.badge.label : ""
-        badgeColorHex: root.group ? root.group.badge.color : ""
-        badgeTextHex: root.group ? root.group.badge.textColor : ""
-      }
-    }
-
-    Text {
-      anchors.verticalCenter: parent.verticalCenter
-      width: Math.max(0, contentRow.width - badgeSlot.width - timeCluster.width
-        - toggleIndicator.width - (statusLabel.visible ? statusLabel.width + root.spacing : 0)
-        - (alertBadge.visible ? alertBadge.width + root.spacing : 0) - root.spacing * 3)
-      text: root.group && root.group.headsign !== "" ? root.group.headsign : "Departures"
-      textFormat: Text.PlainText
-      color: root.foreground
-      font.family: Style.font.family
-      font.pixelSize: Style.font.body
-      elide: Text.ElideRight
-    }
-
-    // Something is wrong on this line; opening the row explains what.
-    Rectangle {
-      id: alertBadge
-      readonly property color tint: !!root.topAlert && root.topAlert.level === "severe"
-        ? Commons.Color.urgent
-        : (Commons.Color.warning !== undefined ? Commons.Color.warning : "#E0A030")
-      visible: !!root.topAlert
-      width: Style.space(16)
-      height: width
-      radius: width / 2
-      color: Qt.alpha(alertBadge.tint, 0.18)
-      border.width: 1
-      border.color: Qt.alpha(alertBadge.tint, 0.55)
-      anchors.verticalCenter: parent.verticalCenter
-
-      Text {
-        anchors.centerIn: parent
-        text: "!"
-        color: alertBadge.tint
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        font.bold: true
-      }
-    }
+    spacing: Style.space(6)
 
     // Live prediction status ("Delayed", "Approaching", …) when the API
     // reports one for the next departure; schedules leave it blank.
@@ -129,91 +90,67 @@ Item {
       id: statusLabel
       readonly property string value: root.group && root.group.times
         && root.group.times.length > 0 ? String(root.group.times[0].status || "") : ""
-      visible: value !== ""
+      visible: value !== "" && !(root.compact && !!root.topAlert)
       width: Math.min(implicitWidth, Style.space(90))
+      anchors.verticalCenter: parent.verticalCenter
       text: value
       textFormat: Text.PlainText
       elide: Text.ElideRight
-      color: Qt.alpha(root.foreground, 0.55)
+      color: Qt.alpha(root.foreground, 0.65)
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
-      font.italic: true
-      anchors.verticalCenter: parent.verticalCenter
     }
 
-    Item {
-      id: timeCluster
-      width: Style.space(128)
-      height: root.height
+    // Something is wrong on this line; opening the row explains what.
+    AlertMark {
+      visible: !!root.topAlert
+      level: root.topAlert ? root.topAlert.level : "warning"
+      anchors.verticalCenter: parent.verticalCenter
+    }
+  }
 
-      Rectangle {
-        visible: !!root.group && root.group.times && root.group.times.length > 0
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(38)
-        height: Style.space(23)
-        radius: height / 2
-        color: Qt.alpha(root.routeColor, 0.16)
-        border.width: 1
-        border.color: Qt.alpha(root.routeColor, 0.34)
+  // Right-aligned fixed columns: scanning down compares like with like.
+  Row {
+    id: times
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
 
-        Text {
-          anchors.centerIn: parent
-          text: primaryLabel
-          color: root.foreground
-          font.family: Style.font.family
-          font.pixelSize: Style.font.bodySmall
-          font.bold: true
-        }
-      }
+    Text {
+      id: nextTime
+      width: Style.space(38)
+      horizontalAlignment: Text.AlignRight
+      text: root.primaryLabel
+      color: root.foreground
+      font.family: Style.font.family
+      font.pixelSize: Style.font.subtitle
+      font.bold: true
+    }
 
-      Row {
-        anchors.left: parent.left
-        anchors.leftMargin: Style.space(46)
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Style.space(4)
+    Repeater {
+      model: root.compact ? 1 : 2
 
-        Repeater {
-          model: root.group && root.group.times ? root.group.times.slice(1, 3) : []
-
-          Text {
-            required property var modelData
-            anchors.verticalCenter: parent.verticalCenter
-            text: modelData && root.nowMs > 0
-              ? Mbta.countdownLabel(modelData.ms - root.nowMs) : ""
-            color: Qt.alpha(root.foreground, 0.62)
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-          }
-        }
-
-        Rectangle {
-          visible: root.hiddenTimeCount > 0
-          width: moreLabel.implicitWidth + Style.space(7)
-          height: Style.space(18)
-          radius: height / 2
-          color: Qt.alpha(root.foreground, 0.10)
-
-          Text {
-            id: moreLabel
-            anchors.centerIn: parent
-            text: "+" + root.hiddenTimeCount
-            color: Qt.alpha(root.foreground, 0.58)
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-          }
-        }
+      Text {
+        required property int index
+        readonly property var time: root.group && root.group.times ? root.group.times[index + 1] : null
+        width: Style.space(36)
+        anchors.baseline: nextTime.baseline
+        horizontalAlignment: Text.AlignRight
+        text: time && root.nowMs > 0 ? Mbta.countdownLabel(time.ms - root.nowMs) : ""
+        color: Qt.alpha(root.foreground, 0.62)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
       }
     }
 
     Text {
-      id: toggleIndicator
-      anchors.verticalCenter: parent.verticalCenter
-      text: root.selected ? "−" : "›"
-      color: Qt.alpha(root.foreground, 0.52)
+      visible: !root.compact
+      width: Style.space(32)
+      anchors.baseline: nextTime.baseline
+      horizontalAlignment: Text.AlignRight
+      text: root.hiddenTimeCount > 0 ? "+" + root.hiddenTimeCount : ""
+      color: Qt.alpha(root.foreground, 0.45)
       font.family: Style.font.family
-      font.pixelSize: Style.font.body
+      font.pixelSize: Style.font.caption
     }
   }
 

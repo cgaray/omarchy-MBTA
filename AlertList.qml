@@ -14,15 +14,7 @@ Column {
   readonly property int hiddenCount: Math.max(0, root.alerts.length - root.limit)
 
   visible: root.alerts.length > 0
-  spacing: Style.space(4)
-
-  // Color.warning is newer than the oldest shell this plugin runs on.
-  function levelColor(level) {
-    if (level === "severe") return Commons.Color.urgent
-    if (level === "warning")
-      return Commons.Color.warning !== undefined ? Commons.Color.warning : "#E0A030"
-    return Commons.Color.muted
-  }
+  spacing: Style.space(6)
 
   Repeater {
     model: root.alerts.slice(0, root.limit)
@@ -30,35 +22,38 @@ Column {
     Rectangle {
       id: notice
       required property var modelData
-      readonly property color tint: root.levelColor(notice.modelData.level)
       width: root.width
-      height: noticeText.implicitHeight + Style.space(12)
-      radius: Math.min(6, Style.cornerRadius)
-      color: Qt.alpha(notice.tint, 0.10)
-      border.width: 1
-      border.color: Qt.alpha(notice.tint, 0.32)
+      height: noticeText.implicitHeight + Style.space(16)
+      radius: Style.cornerRadius
+      color: Qt.alpha(mark.tint, 0.09)
 
       Accessible.role: Accessible.StaticText
       Accessible.name: notice.modelData.effectLabel + ": " + notice.modelData.header
 
+      AlertMark {
+        id: mark
+        level: notice.modelData.level
+        x: Style.space(9)
+        y: Style.space(8)
+      }
+
       Column {
         id: noticeText
-        anchors.left: parent.left
+        anchors.left: mark.right
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Style.space(8)
-        anchors.rightMargin: Style.space(8)
+        anchors.leftMargin: Style.space(9)
+        anchors.rightMargin: Style.space(10)
+        y: Style.space(8)
         spacing: Style.space(2)
 
         Text {
           width: parent.width
-          text: notice.modelData.effectLabel.toUpperCase()
+          text: notice.modelData.effectLabel
           textFormat: Text.PlainText
-          color: notice.tint
+          color: mark.tint
           font.family: Style.font.family
-          font.pixelSize: Style.font.caption
+          font.pixelSize: Style.font.bodySmall
           font.bold: true
-          font.letterSpacing: 0.45
           elide: Text.ElideRight
         }
 
@@ -66,9 +61,10 @@ Column {
           width: parent.width
           text: notice.modelData.header
           textFormat: Text.PlainText
-          color: root.foreground
+          color: Qt.alpha(root.foreground, 0.85)
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
+          lineHeight: 1.1
           wrapMode: Text.Wrap
           maximumLineCount: root.maxLines
           elide: Text.ElideRight
@@ -80,7 +76,7 @@ Column {
   Text {
     visible: root.hiddenCount > 0
     text: "+" + root.hiddenCount + (root.hiddenCount === 1 ? " more alert" : " more alerts")
-    color: Commons.Color.muted
+    color: Qt.alpha(root.foreground, 0.6)
     font.family: Style.font.family
     font.pixelSize: Style.font.caption
   }

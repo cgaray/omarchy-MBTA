@@ -44,6 +44,19 @@ Panel {
   readonly property var stationResults: panelSession.stationResults
   readonly property int resultIndex: panelSession.resultIndex
 
+  // Panel text sits on the themed popup, so it takes the theme's foreground.
+  // barForeground follows the wallpaper when the bar is transparent.
+  readonly property color textColor: root.bar && root.bar.foreground !== undefined
+    ? root.bar.foreground : Commons.Color.popups.text
+  readonly property color dimColor: Qt.alpha(root.textColor, 0.62)
+
+  function stationName(id, fallback) {
+    var cache = root.feed ? root.feed.finder.stationsCache : null
+    if (fallback !== id || !cache) return fallback
+    for (var i = 0; i < cache.length; i++) if (cache[i].id === id) return cache[i].name
+    return fallback
+  }
+
   PanelSession {
     id: panelSession
     feed: root.feed
@@ -84,7 +97,7 @@ Panel {
 
   function updatedLabel() {
     if (!feed || feed.lastUpdated.getTime() <= 0) return ""
-    return Qt.formatDateTime(feed.lastUpdated, "HH:mm:ss")
+    return Qt.formatDateTime(feed.lastUpdated, "HH:mm")
   }
 
   KeyboardPanel {
@@ -94,7 +107,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(root.lineVisible ? 820 : 430))
+    contentWidth: panel.fittedContentWidth(Style.space(root.lineVisible && !root.managing ? 820 : 430))
     contentHeight: panel.fittedContentHeight(content.implicitHeight)
 
     PanelKeyCatcher {
@@ -115,14 +128,15 @@ Panel {
     Column {
       id: content
       width: parent.width
-      spacing: Style.space(10)
+      spacing: Style.space(14)
 
-      // ---- Header: brand, live state, metadata, and primary controls.
-      Row {
+      // ---- Header: brand, freshness, and primary controls.
+      Item {
         width: parent.width
-        spacing: Style.space(10)
+        height: Style.space(36)
 
         Rectangle {
+          id: brandMark
           width: Style.space(34)
           height: width
           radius: height / 2
@@ -134,160 +148,89 @@ Panel {
             text: "T"
             color: "#FFFFFF"
             font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
+            font.pixelSize: Style.font.title
             font.bold: true
           }
         }
 
         Column {
+          anchors.left: brandMark.right
+          anchors.leftMargin: Style.space(11)
+          anchors.right: headerActions.left
+          anchors.rightMargin: Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
-          width: Math.max(0, parent.width - x - manageButton.width - refreshButton.width
-            - parent.spacing * 2)
-          spacing: 2
-
-          Row {
-            spacing: Style.space(7)
-
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              text: "MBTA"
-              color: root.barForeground
-              font.family: Style.font.family
-              font.pixelSize: Style.font.title
-              font.bold: true
-              font.letterSpacing: 0.4
-            }
-
-            Rectangle {
-              anchors.verticalCenter: parent.verticalCenter
-              width: liveState.implicitWidth + Style.space(13)
-              height: Style.space(18)
-              radius: height / 2
-              color: Qt.alpha(root.scheduledMode ? Commons.Color.muted : "#42D392", 0.11)
-              border.width: 1
-              border.color: Qt.alpha(root.scheduledMode ? Commons.Color.muted : "#42D392", 0.28)
-
-              Row {
-                id: liveState
-                anchors.centerIn: parent
-                spacing: Style.space(4)
-
-                Rectangle {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: Style.space(5)
-                  height: width
-                  radius: width / 2
-                  color: root.scheduledMode ? Commons.Color.muted : "#42D392"
-                }
-
-                Text {
-                  text: root.loading ? "SYNCING" : (root.scheduledMode ? "SCHEDULED" : "LIVE")
-                  color: root.scheduledMode ? Commons.Color.muted : "#42D392"
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                  font.letterSpacing: 0.7
-                }
-              }
-            }
-          }
+          spacing: Style.space(1)
 
           Text {
-            text: {
-              if (root.errorText !== "") return root.errorText
-              if (!root.board) return "Waiting for data…"
-              var stops = root.board.stops.filter(function(s) { return s.groups.length > 0 }).length
-              var stationLabel = stops > 0
-                ? stops + (stops === 1 ? " STATION" : " STATIONS") : "NO DEPARTURES"
-              var stamp = root.updatedLabel()
-              return stamp !== "" ? stationLabel + "  ·  UPDATED " + stamp : stationLabel
-            }
-            color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            font.letterSpacing: 0.35
-          }
-        }
-
-        Rectangle {
-          id: manageButton
-          height: Style.space(26)
-          width: manageLabel.implicitWidth + Style.space(16)
-          radius: height / 2
-          color: root.managing ? Qt.alpha(Commons.Color.accent, 0.16)
-            : (manageArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent)
-              : Qt.alpha(root.barForeground, 0.045))
-          border.width: 1
-          border.color: root.managing ? Qt.alpha(Commons.Color.accent, 0.42)
-            : Qt.alpha(root.barForeground, 0.12)
-          anchors.verticalCenter: parent.verticalCenter
-
-          Text {
-            id: manageLabel
-            anchors.centerIn: parent
-            text: root.managing ? "Done" : "Manage stations"
-            color: root.managing ? Commons.Color.accent : root.barForeground
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            font.bold: root.managing
-          }
-
-          MouseArea {
-            id: manageArea
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
-            onClicked: root.managing ? panelSession.stopManaging() : panelSession.startManaging()
-
-            Accessible.role: Accessible.Button
-            Accessible.name: root.managing ? "Done managing stations" : "Manage stations"
-            Accessible.onPressAction: root.managing ? panelSession.stopManaging() : panelSession.startManaging()
-          }
-        }
-
-        Rectangle {
-          id: refreshButton
-          width: Style.space(28)
-          height: Style.space(26)
-          radius: height / 2
-          color: refreshArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent)
-            : Qt.alpha(root.barForeground, 0.045)
-          border.width: 1
-          border.color: Qt.alpha(root.barForeground, 0.12)
-          anchors.verticalCenter: parent.verticalCenter
-
-          Text {
-            anchors.centerIn: parent
-            text: "⟳"
-            color: root.loading ? Commons.Color.muted : root.barForeground
+            text: root.managing ? "Your stations" : "Departures"
+            color: root.textColor
             font.family: Style.font.family
             font.pixelSize: Style.font.title
+            font.bold: true
+          }
 
-            RotationAnimator on rotation {
+          Row {
+            width: parent.width
+            spacing: Style.space(6)
+
+            Rectangle {
+              id: liveDot
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(6)
+              height: width
+              radius: width / 2
+              color: root.errorText !== "" ? Commons.Color.urgent
+                : (root.scheduledMode || !root.board ? Commons.Color.muted : "#42B883")
+            }
+
+            Text {
+              width: parent.width - liveDot.width - parent.spacing
+              text: {
+                if (root.errorText !== "") return root.errorText
+                if (!root.board) return "Waiting for data…"
+                var stamp = root.updatedLabel()
+                return (root.scheduledMode ? "Scheduled times" : "Live")
+                  + (stamp !== "" ? ", updated " + stamp : "")
+              }
+              color: root.errorText !== "" ? Commons.Color.urgent : root.dimColor
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+            }
+          }
+        }
+
+        Row {
+          id: headerActions
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(4)
+
+          PillButton {
+            text: root.managing ? "Done" : "Stations"
+            accessibleName: root.managing ? "Done managing stations" : "Manage stations"
+            active: root.managing
+            foreground: root.textColor
+            onClicked: root.managing ? panelSession.stopManaging() : panelSession.startManaging()
+          }
+
+          PillButton {
+            id: refreshButton
+            text: "⟳"
+            accessibleName: "Refresh departures"
+            quiet: true
+            fontSize: Style.font.title
+            foreground: root.loading ? root.dimColor : root.textColor
+            onClicked: if (root.feed) root.feed.refreshNow()
+
+            RotationAnimation on glyphRotation {
               running: root.loading
               from: 0; to: 360
               duration: 900
               loops: Animation.Infinite
             }
           }
-
-          MouseArea {
-            id: refreshArea
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: if (root.feed) root.feed.refreshNow()
-
-            Accessible.role: Accessible.Button
-            Accessible.name: "Refresh departures"
-            Accessible.onPressAction: if (root.feed) root.feed.refreshNow()
-          }
         }
-      }
-
-      Rectangle {
-        width: parent.width
-        height: 1
-        color: Qt.alpha(Commons.Color.foreground, 0.08)
       }
 
       // ---- Departure board and one shared line-detail pane.
@@ -307,8 +250,11 @@ Panel {
 
           Flickable {
             id: arrivalsViewport
+            // Rows highlight slightly wider than their text; leave them the room.
+            readonly property real bleed: Style.space(6)
             anchors.fill: parent
-            anchors.rightMargin: arrivalsScrollTrack.visible ? Style.space(8) : 0
+            anchors.leftMargin: -bleed
+            anchors.rightMargin: arrivalsScrollTrack.visible ? Style.space(5) : -bleed
             contentWidth: width
             contentHeight: arrivalsContent.implicitHeight
             clip: true
@@ -316,84 +262,53 @@ Panel {
 
             Column {
               id: arrivalsContent
-              width: parent.width
-              spacing: Style.space(8)
+              x: arrivalsViewport.bleed
+              width: arrivalsViewport.width - arrivalsViewport.bleed * 2
+              spacing: Style.space(16)
 
               // Lines with no departures left to carry a badge.
               AlertList {
                 width: parent.width
                 alerts: root.placedAlerts ? root.placedAlerts.other : []
                 limit: 3
-                foreground: root.barForeground
+                foreground: root.textColor
               }
 
               Repeater {
                 model: root.board ? root.board.stops : []
 
-                Item {
+                Column {
                   id: stopSection
                   required property var modelData
                   width: parent.width
-                  height: sectionContent.implicitHeight + Style.space(12)
+                  spacing: Style.space(6)
+
+                  Text {
+                    width: parent.width
+                    text: root.stationName(stopSection.modelData.id, stopSection.modelData.name)
+                    textFormat: Text.PlainText
+                    color: root.textColor
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.body
+                    font.bold: true
+                    elide: Text.ElideRight
+                  }
 
                   Rectangle {
-                    anchors.fill: parent
-                    radius: Math.min(7, Style.cornerRadius)
-                    color: Qt.alpha(root.barForeground, 0.026)
-                    border.width: 1
-                    border.color: Qt.alpha(root.barForeground, 0.045)
+                    width: parent.width
+                    height: 1
+                    color: Qt.alpha(root.textColor, 0.14)
                   }
 
                   Column {
-                    id: sectionContent
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Style.space(6)
-                    spacing: Style.space(3)
-
-                    Row {
-                      width: parent.width
-                      spacing: Style.space(6)
-
-                      Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(5)
-                        height: width
-                        radius: width / 2
-                        color: Qt.alpha(root.barForeground, 0.42)
-                      }
-
-                      Text {
-                        width: Math.max(0, parent.width - routeCountLabel.width - parent.spacing * 2
-                          - Style.space(5))
-                        text: stopSection.modelData.name.toUpperCase()
-                        textFormat: Text.PlainText
-                        color: root.barForeground
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
-                        font.bold: true
-                        font.letterSpacing: 0.85
-                        elide: Text.ElideRight
-                      }
-
-                      Text {
-                        id: routeCountLabel
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: stopSection.modelData.groups.length + (stopSection.modelData.groups.length === 1
-                          ? " ROUTE" : " ROUTES")
-                        color: Qt.alpha(root.barForeground, 0.50)
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.caption
-                        font.letterSpacing: 0.45
-                      }
-                    }
+                    width: parent.width
+                    spacing: Style.space(2)
 
                     AlertList {
                       width: parent.width
                       alerts: root.placedAlerts && root.placedAlerts.stops[stopSection.modelData.id]
                         ? root.placedAlerts.stops[stopSection.modelData.id] : []
-                      foreground: root.barForeground
+                      foreground: root.textColor
                     }
 
                     Repeater {
@@ -407,7 +322,7 @@ Panel {
                         alerts: root.placedAlerts
                           && root.placedAlerts.groups[modelData.stopId + "|" + modelData.key]
                           ? root.placedAlerts.groups[modelData.stopId + "|" + modelData.key] : []
-                        foreground: root.barForeground
+                        foreground: root.textColor
                         selected: root.lineVisible && root.activeLineKey === modelData.key
                           && root.feed.activeLineStopId === modelData.stopId
                         onActivated: if (root.feed) root.feed.toggleLine(modelData)
@@ -415,12 +330,14 @@ Panel {
                     }
 
                     Text {
+                      // A closed station's notice already says why it is empty.
                       visible: stopSection.modelData.groups.length === 0
-                      text: root.scheduledMode ? "No departures" : "No live predictions"
-                      color: Commons.Color.muted
+                        && !(root.placedAlerts && root.placedAlerts.stops[stopSection.modelData.id])
+                      text: root.scheduledMode ? "No departures" : "No live departures"
+                      topPadding: Style.space(4)
+                      color: root.dimColor
                       font.family: Style.font.family
                       font.pixelSize: Style.font.caption
-                      font.italic: true
                     }
                   }
                 }
@@ -430,8 +347,8 @@ Panel {
                 visible: !!root.board && root.board.stops.every(function(s) { return s.groups.length === 0 })
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: "No service at your stations right now.\nAdd more stations below or check mbta.com."
-                color: Commons.Color.muted
+                text: "No service at your stations right now.\nAdd stations or check mbta.com."
+                color: root.dimColor
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
               }
@@ -446,7 +363,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: Style.space(3)
             radius: width / 2
-            color: Qt.alpha(root.barForeground, 0.12)
+            color: "transparent"
 
             Rectangle {
               width: parent.width
@@ -455,7 +372,7 @@ Panel {
                 : (parent.height - height) * arrivalsViewport.contentY
                   / (arrivalsViewport.contentHeight - arrivalsViewport.height)
               radius: width / 2
-              color: Commons.Color.accent
+              color: Qt.alpha(root.textColor, 0.28)
             }
           }
         }
@@ -464,7 +381,7 @@ Panel {
           visible: boardLayout.sideBySide
           width: visible ? 1 : 0
           height: Math.max(arrivalsPane.implicitHeight, linePane.implicitHeight)
-          color: Qt.alpha(root.barForeground, 0.07)
+          color: Qt.alpha(root.textColor, 0.07)
         }
 
         Column {
@@ -489,86 +406,45 @@ Panel {
             Text {
               anchors.verticalCenter: parent.verticalCenter
               width: Math.max(0, parent.width - x - pinLineButton.width - closeLineButton.width - parent.spacing * 2)
-              text: root.feed ? "toward " + root.feed.activeLineHeadsign : ""
+              text: root.feed ? root.feed.activeLineHeadsign : ""
               textFormat: Text.PlainText
-              color: root.barForeground
+              color: root.textColor
               font.family: Style.font.family
               font.pixelSize: Style.font.subtitle
               font.bold: true
               elide: Text.ElideRight
             }
 
-            Rectangle {
+            PillButton {
               id: pinLineButton
               anchors.verticalCenter: parent.verticalCenter
               // activeLineKey is cleared briefly during close transitions;
               // without this guard both keys compare "" === "" and flash Pinned.
-              readonly property bool pinned: root.feed && root.feed.activeLineKey !== ""
+              readonly property bool pinned: !!root.feed && root.feed.activeLineKey !== ""
                 && root.feed.pinnedLineKey === root.feed.activeLinePinKey
-              width: pinLineLabel.implicitWidth + Style.space(12)
-              height: Style.space(24)
-              radius: height / 2
-              color: pinned ? Qt.alpha(Commons.Color.accent, 0.20)
-                : (pinLineArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : "transparent")
-              border.width: 1
-              border.color: pinned ? Commons.Color.accent : Qt.alpha(root.barForeground, 0.20)
-
-              Text {
-                id: pinLineLabel
-                anchors.centerIn: parent
-                text: parent.pinned ? "Pinned" : "Pin"
-                color: parent.pinned ? Commons.Color.accent : root.barForeground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-                font.bold: parent.pinned
-              }
-
-              MouseArea {
-                id: pinLineArea
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: panelSession.togglePinnedLine()
-
-                Accessible.role: Accessible.Button
-                Accessible.name: pinLineButton.pinned ? "Unpin this departure row from the bar" : "Pin this departure row to the bar"
-                Accessible.onPressAction: panelSession.togglePinnedLine()
-              }
+              text: pinned ? "Pinned" : "Pin to bar"
+              accessibleName: pinned ? "Unpin this departure row from the bar" : "Pin this departure row to the bar"
+              active: pinned
+              foreground: root.textColor
+              onClicked: panelSession.togglePinnedLine()
             }
 
-            Rectangle {
+            PillButton {
               id: closeLineButton
               anchors.verticalCenter: parent.verticalCenter
-              width: closeLineLabel.implicitWidth + Style.space(12)
-              height: Style.space(24)
-              radius: height / 2
-              color: closeLineArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : "transparent"
-
-              Text {
-                id: closeLineLabel
-                anchors.centerIn: parent
-                text: boardLayout.sideBySide ? "×" : "← Arrivals"
-                color: root.barForeground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              MouseArea {
-                id: closeLineArea
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: if (root.feed) root.feed.closeLine()
-
-                Accessible.role: Accessible.Button
-                Accessible.name: boardLayout.sideBySide ? "Close line details" : "Back to arrivals"
-                Accessible.onPressAction: if (root.feed) root.feed.closeLine()
-              }
+              text: boardLayout.sideBySide ? "✕" : "← Back"
+              accessibleName: boardLayout.sideBySide ? "Close line details" : "Back to departures"
+              quiet: true
+              foreground: root.textColor
+              onClicked: if (root.feed) root.feed.closeLine()
             }
           }
 
           AlertList {
+            id: lineNotices
             width: parent.width
             alerts: root.feed ? root.feed.lineAlerts : []
-            foreground: root.barForeground
+            foreground: root.textColor
           }
 
           StripMap {
@@ -581,7 +457,10 @@ Panel {
             vehicles: root.feed ? root.feed.lineVehicles : []
             loading: root.feed ? root.feed.lineLoading : false
             errorText: root.feed ? root.feed.lineError : ""
-            foreground: root.barForeground
+            foreground: root.textColor
+            // Notices take room from the map instead of growing the panel.
+            maxViewportHeight: Math.max(Style.space(220), Style.space(420)
+              - (lineNotices.visible ? lineNotices.height : 0))
           }
         }
 
@@ -603,39 +482,16 @@ Panel {
               { mode: "nearby", label: "Near address" }
             ]
 
-            Rectangle {
+            PillButton {
               id: modeTab
               required property var modelData
-              property bool active: root.pickerMode === modelData.mode
-
-              width: modeLabel.implicitWidth + Style.space(16)
-              height: Style.space(22)
-              radius: height / 2
-              color: active ? Style.selectedFillFor(root.barForeground, Commons.Color.accent)
-                            : (modeArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : "transparent")
-
-              Text {
-                id: modeLabel
-                anchors.centerIn: parent
-                text: modeTab.modelData.label
-                color: modeTab.active ? Commons.Color.accent : root.barForeground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-                font.bold: modeTab.active
-              }
-
-              MouseArea {
-                id: modeArea
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                hoverEnabled: true
-                onClicked: panelSession.setPickerMode(modeTab.modelData.mode)
-
-                Accessible.role: Accessible.Button
-                Accessible.name: "Search stations " + modeTab.modelData.label
-                  + (modeTab.active ? ", active" : "")
-                Accessible.onPressAction: panelSession.setPickerMode(modeTab.modelData.mode)
-              }
+              text: modeTab.modelData.label
+              active: root.pickerMode === modeTab.modelData.mode
+              accessibleName: "Search stations " + modeTab.modelData.label
+                + (modeTab.active ? ", active" : "")
+              quiet: true
+              foreground: root.textColor
+              onClicked: panelSession.setPickerMode(modeTab.modelData.mode)
             }
           }
         }
@@ -650,7 +506,7 @@ Panel {
             id: stationField
             width: parent.width
             placeholderText: "Search stations — e.g. Davis, North Station"
-            foreground: root.barForeground
+            foreground: root.textColor
 
             onTextChanged: {
               panelSession.setStationQuery(text)
@@ -700,7 +556,7 @@ Panel {
               id: addressField
               width: Math.max(Style.space(120), parent.width - locateButton.width - radiusWrap.width - findButton.width - parent.spacing * 3)
               placeholderText: "Your address, place, or lat,lon"
-              foreground: root.barForeground
+              foreground: root.textColor
               text: panelSession.addressText
               onTextChanged: panelSession.addressText = text
 
@@ -737,7 +593,7 @@ Panel {
                 id: radiusField
                 anchors.fill: parent
                 placeholderText: "km"
-                foreground: root.barForeground
+                foreground: root.textColor
                 text: panelSession.radiusText
                 onTextChanged: panelSession.radiusText = text
 
@@ -750,65 +606,23 @@ Panel {
               }
             }
 
-            Rectangle {
+            PillButton {
               id: locateButton
-              width: locateLabel.implicitWidth + Style.space(12)
-              height: addressField.height * 0.86
-              radius: Math.min(4, Style.cornerRadius)
               anchors.verticalCenter: parent.verticalCenter
-              color: locateArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : Style.normalFillFor(root.barForeground, Commons.Color.accent)
-
-              Text {
-                id: locateLabel
-                anchors.centerIn: parent
-                text: "⌖ Saved location"
-                color: root.barForeground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
-
-              MouseArea {
-                id: locateArea
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                hoverEnabled: true
-                onClicked: panelSession.useSavedLocation()
-
-                Accessible.role: Accessible.Button
-                Accessible.name: "Search near your saved location"
-                Accessible.onPressAction: panelSession.useSavedLocation()
-              }
+              text: "⌖ Saved"
+              accessibleName: "Search near your saved location"
+              foreground: root.textColor
+              onClicked: panelSession.useSavedLocation()
             }
 
-            Rectangle {
+            PillButton {
               id: findButton
-              width: findLabel.implicitWidth + Style.space(14)
-              height: addressField.height * 0.86
-              radius: Math.min(4, Style.cornerRadius)
               anchors.verticalCenter: parent.verticalCenter
-              color: findArea.containsMouse ? Style.hoverFillFor(root.barForeground, Commons.Color.accent) : Style.selectedAccentFill
-
-              Text {
-                id: findLabel
-                anchors.centerIn: parent
-                text: "Find"
-                color: root.barForeground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-
-              MouseArea {
-                id: findArea
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                hoverEnabled: true
-                onClicked: panelSession.triggerNearbySearch()
-
-                Accessible.role: Accessible.Button
-                Accessible.name: "Find nearby stations"
-                Accessible.onPressAction: panelSession.triggerNearbySearch()
-              }
+              text: "Find"
+              accessibleName: "Find nearby stations"
+              active: true
+              foreground: root.textColor
+              onClicked: panelSession.triggerNearbySearch()
             }
           }
 
@@ -821,10 +635,10 @@ Panel {
               if (root.feed.finder.nearbyError !== "") return root.feed.finder.nearbyError
               if (root.feed.finder.geocodeCandidates.length > 0) return "Several places match — pick one"
               if (root.feed.finder.lastOrigin) return "Origin: " + root.feed.finder.lastOrigin.source
-              return "Enter an address, paste coordinates, or use ⌖"
+              return "Enter an address, paste coordinates, or use your saved one"
             }
             textFormat: Text.PlainText
-            color: root.feed && root.feed.finder.nearbyError !== "" ? Commons.Color.urgent : Commons.Color.muted
+            color: root.feed && root.feed.finder.nearbyError !== "" ? Commons.Color.urgent : root.dimColor
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
@@ -845,8 +659,8 @@ Panel {
                 height: Style.space(24)
                 radius: Math.min(4, Style.cornerRadius)
                 color: candidateArea.containsMouse
-                  ? Style.hoverFillFor(root.barForeground, Commons.Color.accent)
-                  : Qt.alpha(root.barForeground, 0.04)
+                  ? Style.hoverFillFor(root.textColor, Commons.Color.accent)
+                  : Qt.alpha(root.textColor, 0.04)
 
                 Text {
                   anchors.fill: parent
@@ -855,7 +669,7 @@ Panel {
                   text: candidateRow.modelData.name
                   textFormat: Text.PlainText
                   elide: Text.ElideRight
-                  color: root.barForeground
+                  color: root.textColor
                   font.family: Style.font.family
                   font.pixelSize: Style.font.bodySmall
                   verticalAlignment: Text.AlignVCenter
@@ -900,24 +714,26 @@ Panel {
               property string chipName: {
                 if (!root.board) return modelData
                 for (var i = 0; i < root.board.stops.length; i++)
-                  if (root.board.stops[i].id === modelData) return root.board.stops[i].name
-                return modelData
+                  if (root.board.stops[i].id === modelData)
+                    return root.stationName(modelData, root.board.stops[i].name)
+                return root.stationName(modelData, modelData)
               }
 
-              height: Style.space(22)
-              width: chipNameLabel.implicitWidth + removeMark.width + Style.space(16)
-              radius: height / 2
-              color: Qt.alpha(Commons.Color.accent, 0.14)
+              height: Style.space(26)
+              width: chipNameLabel.implicitWidth + removeMark.width + Style.space(24)
+              radius: Math.min(height / 2, Style.cornerRadius)
+              color: chipArea.containsMouse ? Style.hoverFillFor(root.textColor, Commons.Color.accent)
+                : Style.normalFillFor(root.textColor, Commons.Color.accent)
 
               Row {
                 anchors.centerIn: parent
-                spacing: Style.space(5)
+                spacing: Style.space(8)
 
                 Text {
                   id: chipNameLabel
                   text: chip.chipName
                   textFormat: Text.PlainText
-                  color: root.barForeground
+                  color: root.textColor
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
                   anchors.verticalCenter: parent.verticalCenter
@@ -926,7 +742,7 @@ Panel {
                 Text {
                   id: removeMark
                   text: "✕"
-                  color: Commons.Color.muted
+                  color: root.dimColor
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -935,7 +751,9 @@ Panel {
               }
 
               MouseArea {
+                id: chipArea
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: panelSession.toggleStop(chip.modelData)
 

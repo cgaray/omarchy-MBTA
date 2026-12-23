@@ -14,9 +14,24 @@ Item {
   property bool loading: false
   property string errorText: ""
   property color foreground: Commons.Color.foreground
+  property real maxViewportHeight: Style.space(310)
   property int activeVehicleIndex: -1
   onVehiclesChanged: activeVehicleIndex = -1
-  onStopsChanged: activeVehicleIndex = -1
+  onStopsChanged: {
+    activeVehicleIndex = -1
+    Qt.callLater(root.showSelectedStop)
+  }
+  readonly property int selectedIndex: {
+    for (var i = 0; i < root.stops.length; i++)
+      if (String(root.stops[i].id) === root.selectedStopId) return i
+    return -1
+  }
+
+  // Open on the rider's own stop, with a little of the line before it.
+  function showSelectedStop() {
+    var top = Math.max(0, root.selectedIndex - 2) * root.rowHeight
+    stripViewport.contentY = Math.max(0, Math.min(top, stripViewport.contentHeight - stripViewport.height))
+  }
 
   function stopNameFor(stopId) {
     for (var i = 0; i < root.stops.length; i++)
@@ -27,15 +42,15 @@ Item {
   function statusText(status) {
     if (status === "STOPPED_AT") return "At stop"
     if (status === "INCOMING_AT") return "Approaching"
-    if (status === "IN_TRANSIT_TO") return "Incoming at"
+    if (status === "IN_TRANSIT_TO") return "On the way to"
     return "Live"
   }
 
   readonly property color routeColor: routeColorHex.length === 6 ? ("#" + routeColorHex) : "#7C878E"
-  readonly property real rowHeight: Style.space(34)
+  readonly property real rowHeight: Style.space(30)
   readonly property bool blockingError: root.errorText !== "" && root.stops.length === 0
 
-  implicitHeight: header.implicitHeight + Style.space(8) + Math.min(Style.space(310), stripContent.height)
+  implicitHeight: header.implicitHeight + Style.space(8) + Math.min(root.maxViewportHeight, stripContent.height)
 
   Column {
     anchors.fill: parent
@@ -48,20 +63,9 @@ Item {
 
       Text {
         text: root.loading ? "Loading route…" : (root.vehicles.length + (root.vehicles.length === 1 ? " live vehicle" : " live vehicles"))
-        color: Commons.Color.muted
+        color: Qt.alpha(root.foreground, 0.62)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
-      }
-
-      Text {
-        visible: stripViewport.contentHeight > stripViewport.height
-        width: Math.max(0, parent.width - x)
-        text: "↕  Scroll for all stops"
-        color: root.routeColor
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        elide: Text.ElideRight
       }
 
       Text {
@@ -78,7 +82,7 @@ Item {
     Flickable {
       id: stripViewport
       width: parent.width
-      height: Math.min(Style.space(310), stripContent.height)
+      height: Math.min(root.maxViewportHeight, stripContent.height)
       contentWidth: width
       contentHeight: stripContent.height
       clip: true
@@ -110,34 +114,38 @@ Item {
             width: stripContent.width
             height: root.rowHeight
 
+            readonly property bool passed: index < root.selectedIndex
+            readonly property bool terminal: index === 0 || index === root.stops.length - 1
+
             Rectangle {
-              x: Style.space(15)
+              x: Style.space(14)
               y: root.rowHeight / 2
-              width: Style.space(3)
+              width: Style.space(5)
               height: index < root.stops.length - 1 ? root.rowHeight : 0
               color: root.routeColor
             }
 
+            // White stops on a solid line, the way the MBTA draws its maps.
             Rectangle {
-              x: Style.space(11) - (parent.selectedStop ? Style.space(2) : 0)
-              y: root.rowHeight / 2 - width / 2
-              width: parent.selectedStop ? Style.space(15) : Style.space(11)
+              x: Style.space(16.5) - width / 2
+              y: (root.rowHeight - height) / 2
+              width: parent.selectedStop ? Style.space(17) : (parent.terminal ? Style.space(13) : Style.space(9))
               height: width
               radius: width / 2
-              color: parent.selectedStop ? root.routeColor : Qt.alpha(root.foreground, 0.20)
-              border.width: 2
+              color: "#FFFFFF"
+              border.width: parent.selectedStop ? Style.space(4) : Style.space(2)
               border.color: root.routeColor
             }
 
             Text {
-              x: Style.space(32)
+              x: Style.space(36)
               anchors.verticalCenter: parent.verticalCenter
-              width: parent.width - x
+              width: parent.width - x - Style.space(8)
               text: modelData.name
               textFormat: Text.PlainText
-              color: parent.selectedStop ? root.routeColor : root.foreground
+              color: Qt.alpha(root.foreground, parent.selectedStop ? 1 : (parent.passed ? 0.5 : 0.85))
               font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
+              font.pixelSize: parent.selectedStop ? Style.font.body : Style.font.bodySmall
               font.bold: parent.selectedStop
               elide: Text.ElideRight
             }
@@ -151,31 +159,21 @@ Item {
             id: vehicleMarker
             required property int index
             required property var modelData
-            x: Style.space(7)
+            x: Style.space(16.5) - width / 2
             y: root.rowHeight / 2 - height / 2 + modelData.fraction * Math.max(0, stripContent.height - root.rowHeight)
-            width: Style.space(19)
+            width: Style.space(20)
             height: width
             radius: width / 2
             color: root.routeColor
             border.width: root.activeVehicleIndex === index ? 3 : 2
-            border.color: root.foreground
-
-            Rectangle {
-              anchors.centerIn: parent
-              width: parent.width
-              height: width
-              radius: width / 2
-              color: "transparent"
-              border.width: 1
-              border.color: root.routeColor
-              scale: 1.35
-              opacity: 0.24
-              z: -1
-            }
+            border.color: "#FFFFFF"
 
             Text {
               anchors.centerIn: parent
               text: "›"
+              rotation: 90
+              // The glyph sits low in its box, which a quarter turn makes "left".
+              anchors.horizontalCenterOffset: Style.space(1.5)
               color: "#FFFFFF"
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
@@ -207,12 +205,12 @@ Item {
               + root.vehicles[root.activeVehicleIndex].fraction * Math.max(0, stripContent.height - root.rowHeight)
             : 0
           visible: shown
-          x: Style.space(34)
+          x: Style.space(32)
           y: Math.max(Style.space(4), Math.min(stripContent.height - height - Style.space(4), markerY))
           width: bubbleContent.implicitWidth + Style.space(16)
           height: bubbleContent.implicitHeight + Style.space(10)
           radius: Math.min(6, Style.cornerRadius)
-          color: Qt.alpha(root.routeColor, 0.18)
+          color: Commons.Color.popups.background
           border.width: 1
           border.color: root.routeColor
 
@@ -247,6 +245,16 @@ Item {
             onClicked: root.activeVehicleIndex = -1
           }
         }
+      }
+
+      Rectangle {
+        visible: stripViewport.contentHeight > stripViewport.height + 1
+        x: stripViewport.width - width
+        y: stripViewport.contentY + stripViewport.contentY / stripViewport.contentHeight * stripViewport.height
+        width: Style.space(3)
+        height: stripViewport.height * stripViewport.height / Math.max(1, stripViewport.contentHeight)
+        radius: width / 2
+        color: Qt.alpha(root.foreground, 0.28)
       }
     }
   }

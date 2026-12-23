@@ -17,7 +17,7 @@ Rectangle {
 
   width: Math.max(height, label.implicitWidth + Style.space(10))
   height: Math.round(Style.font.body * 1.75)
-  radius: height / 2.6
+  radius: height / 2
   color: root.fillColor
 
   Text {
@@ -29,7 +29,6 @@ Rectangle {
     font.family: Style.font.family
     font.pixelSize: root.fontSize
     font.bold: true
-    font.letterSpacing: 0.4
     verticalAlignment: Text.AlignVCenter
   }
 }
