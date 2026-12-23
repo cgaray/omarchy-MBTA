@@ -7,7 +7,10 @@ var CACHE_POLICIES = {
   stations: { maxEntries: 1, ttlMs: null },
   "exact-trip-stops": { maxEntries: 12, ttlMs: null },
   geocode: { maxEntries: 32, ttlMs: null },
-  nearby: { maxEntries: 24, ttlMs: 600000 }
+  nearby: { maxEntries: 24, ttlMs: 600000 },
+  // Alerts change slowly. The short lifetime lets every board refresh ask for
+  // them while only about one refresh in three reaches the network.
+  alerts: { maxEntries: 8, ttlMs: 180000 }
 }
 
 function create(options) {

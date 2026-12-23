@@ -117,14 +117,28 @@ done
 ok "Panel hosts KeyboardPanel with key catcher and popout identity"
 
 # Delegates stay pure: no processes, settings, or files inside them.
-for f in ArrivalRow.qml RouteBadge.qml StationResultRow.qml; do
+for f in AlertList.qml ArrivalRow.qml RouteBadge.qml StationResultRow.qml; do
   grep -qE "Process|FileView|setting\(|updateEntryInline" "$f" && fail "$f must not touch data/process seams" || true
 done
 ok "delegates are presentation-only"
 
 grep -A8 'id: chipNameLabel' Panel.qml | grep -q 'textFormat: Text.PlainText' \
   || fail "configured station labels must render as plain text"
+grep -A3 'text: notice.modelData.header' AlertList.qml | grep -q 'textFormat: Text.PlainText' \
+  || fail "alert headers must render as plain text"
+[ "$(grep -hF 'root.requests.supplemental' ArrivalFeed.qml RouteExplorer.qml | wc -l)" = 2 ] \
+  || fail "alert requests must queue behind departures and line details"
 ok "API-derived labels are presentation-bounded"
+
+# ---- Omarchy plugin guidelines ----
+# Qt 6.12 ships its own Color type, which shadows the qs.Commons palette. A bare
+# Color.foreground then resolves to undefined and paints black.
+BARE_COLOR=$(sed -E 's://.*$::' *.qml | grep -nE '(^|[^A-Za-z0-9_.])Color\.[a-z]' || true)
+[ -z "$BARE_COLOR" ] || fail "use Commons.Color, not bare Color: $BARE_COLOR"
+for f in $(grep -lF 'Commons.Color.' *.qml); do
+  grep -qx 'import qs.Commons as Commons' "$f" || fail "$f must import qs.Commons as Commons"
+done
+ok "palette access is qualified for Qt 6.12"
 
 # ---- QML views may only import the Mbta.js seam ----
 BAD_IMPORTS=$(grep -l 'import "\.\./' *.qml || true)

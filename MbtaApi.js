@@ -93,13 +93,26 @@ function create(domain) {
     }, "nearby:" + lat + ":" + lon + ":" + Number(radiusKm), "nearby")
   }
 
+  function stopAlerts(stopIds) {
+    var ids = (stopIds || []).slice()
+    return request("alerts", "alerts", Mbta.stopAlertsUrl(ids), { stopIds: ids },
+      "alerts:stops:" + Mbta.serializeStopIds(ids), "alerts")
+  }
+
+  function routeAlerts(routeId) {
+    var id = String(routeId || "")
+    return request("alerts", "alerts", Mbta.routeAlertsUrl(id), { routeId: id },
+      "alerts:route:" + id, "alerts")
+  }
+
   function accept(request, raw) {
     if (!request || !request.kind || !request.profile || !request.url)
       throw new Error("invalid MBTA request descriptor")
     var profiles = {
       predictions: "arrival", schedules: "arrival", stations: "stations",
       geocode: "geocode",
-      "exact-trip-stops": "line-stops", vehicles: "line-vehicles", nearby: "nearby"
+      "exact-trip-stops": "line-stops", vehicles: "line-vehicles", nearby: "nearby",
+      alerts: "alerts"
     }
     if (profiles[request.kind] !== request.profile)
       throw new Error("request profile does not match payload kind")
@@ -135,6 +148,9 @@ function create(domain) {
     case "nearby":
       payload = requireCollection(parseJson(raw, request.kind), request.kind)
       return Mbta.collectNearbyStops(payload, context.latitude, context.longitude)
+    case "alerts":
+      payload = requireCollection(parseJson(raw, request.kind), request.kind)
+      return Mbta.parseAlerts(payload, context)
     default:
       throw new Error("unsupported MBTA payload kind: " + request.kind)
     }
@@ -148,6 +164,8 @@ function create(domain) {
     exactTripStops: exactTripStops,
     vehicles: vehicles,
     nearby: nearby,
+    stopAlerts: stopAlerts,
+    routeAlerts: routeAlerts,
     accept: accept
   }
 }

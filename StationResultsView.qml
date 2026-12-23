@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -48,7 +49,7 @@ Item {
         width: parent.width
         text: root.emptyText
         textFormat: Text.PlainText
-        color: Color.muted
+        color: Commons.Color.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
@@ -79,7 +80,7 @@ Item {
     anchors.bottom: parent.bottom
     width: Style.space(3)
     radius: width / 2
-    color: Qt.alpha(Color.foreground, 0.12)
+    color: Qt.alpha(Commons.Color.foreground, 0.12)
 
     Rectangle {
       width: parent.width
@@ -87,7 +88,7 @@ Item {
       y: viewport.contentHeight <= viewport.height ? 0
         : (parent.height - height) * viewport.contentY / (viewport.contentHeight - viewport.height)
       radius: width / 2
-      color: Color.accent
+      color: Commons.Color.accent
     }
   }
 

@@ -66,6 +66,8 @@ BarWidget {
   readonly property string nextLabel: arrivalFeed.nextLabel
   readonly property bool nextLabelPinned: arrivalFeed.nextLabelPinned
   readonly property bool hasData: arrivalFeed.hasData
+  readonly property var alerts: arrivalFeed.alerts
+  readonly property var placedAlerts: arrivalFeed.placedAlerts
 
   function refreshIfStale() { arrivalFeed.refreshIfStale() }
   function refreshNow() { arrivalFeed.refreshNow() }
@@ -91,6 +93,7 @@ BarWidget {
   readonly property var activeLineBadge: routeExplorer.activeLineBadge
   readonly property var lineStops: routeExplorer.lineStops
   readonly property var lineVehicles: routeExplorer.lineVehicles
+  readonly property var lineAlerts: routeExplorer.lineAlerts
   readonly property bool lineLoading: routeExplorer.lineLoading
   readonly property string lineError: routeExplorer.lineError
   readonly property bool lineVisible: routeExplorer.lineVisible
@@ -101,6 +104,7 @@ BarWidget {
     requests: requests
     api: root.api
     board: root.board
+    boardAlerts: root.alerts
     activityMode: panelLoader.item ? panelLoader.item.activity.mode : "hidden"
   }
 
@@ -128,8 +132,8 @@ BarWidget {
   property string pendingPanelAction: ""
 
   function open() {
-    if (panelLoader.item && panelLoader.item.openFromHotkey) {
-      panelLoader.item.openFromHotkey()
+    if (panelLoader.item && panelLoader.item.open) {
+      panelLoader.item.open()
       return
     }
     root.pendingPanelAction = "open"
@@ -169,8 +173,8 @@ BarWidget {
     root.injectPanel()
     var action = root.pendingPanelAction
     root.pendingPanelAction = ""
-    if (action === "open" && panelLoader.item && panelLoader.item.openFromHotkey)
-      panelLoader.item.openFromHotkey()
+    if (action === "open" && panelLoader.item && panelLoader.item.open)
+      panelLoader.item.open()
   }
 
   // WidgetButton's default width only accounts for one icon. Reserve the
@@ -223,7 +227,10 @@ BarWidget {
         loading: root.loading,
         error: root.errorText,
         updated: root.lastUpdated.getTime() > 0 ? root.lastUpdated.toISOString() : null,
-        stops: stops
+        stops: stops,
+        alerts: root.alerts.map(function(alert) {
+          return { effect: alert.effect, severity: alert.severity, header: alert.header }
+        })
       })
     }
   }

@@ -13,6 +13,12 @@ MBTA's official route colors.
 omarchy plugin add https://github.com/cgaray/omarchy-MBTA.git --enable
 ```
 
+Update to the latest version with:
+
+```sh
+omarchy plugin update io.github.cgaray.mbta
+```
+
 ## Usage
 
 - **Bar pill** shows the next departure at any configured stop, or the exact
@@ -21,6 +27,11 @@ omarchy plugin add https://github.com/cgaray/omarchy-MBTA.git --enable
 - **Click the pill** to open the board: departures grouped per station and
   route/direction. Selecting a row opens a scrollable stop-order strip with
   live vehicle markers; tap a marker for that vehicle's label and position.
+- **Service alerts** mark affected rows with a `!`: red when service is missing
+  (suspension, shuttle, cancellation, closure), yellow when it is degraded
+  (delay, detour, schedule change). Open the row to read the MBTA's notice.
+  Closed stations and suspended lines with no departures left get a notice on
+  the board itself.
 - **Pin** in the line pane makes that station and destination feed the bar
   countdown until it is unpinned.
 - **Manage stations** opens the picker:
@@ -69,7 +80,7 @@ omarchy-shell shell summon io.github.cgaray.mbta '{}'
 ## Data sources
 
 - [MBTA V3 API](https://www.mbta.com/developers/v3-api) — predictions,
-  schedules, stops, nearby search, trips, and vehicles. No key required for
+  schedules, stops, nearby search, trips, vehicles, and service alerts. No key required for
   light use.
 - [OpenStreetMap Nominatim](https://nominatim.org/) — address → coordinates
   for the "near address" flow (sends an identifying User-Agent).
@@ -77,7 +88,8 @@ omarchy-shell shell summon io.github.cgaray.mbta '{}'
 Predictions are requested at startup and every 60–300 seconds (60 seconds by
 default). Empty predictions may use a schedule response cached for five
 minutes. A visible line view requests vehicles every 60 seconds; polling stops
-when the panel or line view is hidden. All MBTA requests share a conservative
+when the panel or line view is hidden. Service alerts are requested alongside
+those refreshes, after departures, and cached for three minutes. All MBTA requests share a conservative
 rolling budget of 12 requests per minute, below the anonymous API limit of 20;
 throttled line details retry without sending additional requests.
 Address requests only occur after the corresponding user action.
@@ -97,9 +109,10 @@ The repo is the plugin; sync it into place after edits:
 
 ```sh
 ./dev-sync.sh          # rsync into ~/.config/omarchy/plugins/io.github.cgaray.mbta
-omarchy-restart-shell  # cold reload (rescanPlugins can serve stale QML)
+omarchy-restart-shell  # cold reload, if the automatic plugin reload is not enough
 journalctl --user -t omarchy-shell   # plugin QML errors land here
 ./tests/run.sh         # node tests + contract checks + qmllint
+omarchy plugin validate .   # Omarchy's own manifest checks
 ```
 
 ## Remove

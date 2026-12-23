@@ -210,6 +210,217 @@ function parseVehicles(payload, orderedStops) {
   return out
 }
 
+// ---- Service alerts --------------------------------------------------------
+//
+// filter[stop] on the alerts endpoint also matches route-wide alerts for every
+// route serving those stops, so one request explains a whole board, including
+// lines that are suspended and therefore have no rows at all. The endpoint's
+// default activities (board, exit, ride) already leave out elevators, parking,
+// and other facility notices.
+
+function alertsUrl(filterName, filterValue) {
+  return API_BASE + "/alerts"
+    + "?filter%5B" + filterName + "%5D=" + encodeURIComponent(String(filterValue))
+    + "&filter%5Bdatetime%5D=NOW"
+    + "&fields%5Balert%5D=effect,severity,header,informed_entity"
+}
+
+function stopAlertsUrl(stopIds) { return alertsUrl("stop", serializeStopIds(stopIds)) }
+function routeAlertsUrl(routeId) { return alertsUrl("route", boundedText(routeId, 80)) }
+
+// effect → [level, label]. "severe" means the service is not there;
+// "warning" means it is degraded. Anything unlisted is informational.
+var ALERT_EFFECTS = {
+  NO_SERVICE: ["severe", "No service"],
+  SUSPENSION: ["severe", "Suspended"],
+  SHUTTLE: ["severe", "Shuttle"],
+  CANCELLATION: ["severe", "Cancelled"],
+  STATION_CLOSURE: ["severe", "Station closed"],
+  STOP_CLOSURE: ["severe", "Stop closed"],
+  DOCK_CLOSURE: ["severe", "Dock closed"],
+  DELAY: ["warning", "Delay"],
+  DETOUR: ["warning", "Detour"],
+  MODIFIED_SERVICE: ["warning", "Modified service"],
+  SERVICE_CHANGE: ["warning", "Service change"],
+  SCHEDULE_CHANGE: ["warning", "Schedule change"],
+  TRACK_CHANGE: ["warning", "Track change"],
+  SNOW_ROUTE: ["warning", "Snow route"],
+  STOP_MOVE: ["warning", "Stop moved"],
+  STOP_MOVED: ["warning", "Stop moved"]
+}
+var ALERT_LEVEL_ORDER = { severe: 0, warning: 1, info: 2 }
+
+function entityText(value, maxLength) {
+  return value === undefined || value === null ? "" : boundedText(value, maxLength)
+}
+
+// Alerts list every platform and bus stop they touch, often hundreds. Keeping
+// only entities the request can use leaves matching cheap on the UI thread.
+// scope: { stopIds } for a board request, { routeId } for a line request.
+function parseAlerts(payload, scope) {
+  var data = boundedList(payload && payload.data, 300)
+  var stopSet = null
+  if (scope && scope.stopIds) {
+    stopSet = dictionary()
+    for (var c = 0; c < scope.stopIds.length; c++) stopSet[scope.stopIds[c]] = true
+  }
+  var routeScope = scope && scope.routeId ? String(scope.routeId) : ""
+
+  var out = []
+  for (var i = 0; i < data.length; i++) {
+    var alert = data[i]
+    if (!alert || !alert.id || !alert.attributes) continue
+    var header = boundedText(alert.attributes.header, 400).replace(/^\s+|\s+$/g, "")
+    if (header === "") continue
+
+    var seen = dictionary()
+    var entities = []
+    var rawEntities = boundedList(alert.attributes.informed_entity, 5000)
+    for (var e = 0; e < rawEntities.length; e++) {
+      var raw = rawEntities[e]
+      if (!raw || entityText(raw.facility, 80) !== "") continue
+      var entity = {
+        routeId: entityText(raw.route, 80),
+        routeType: raw.route_type === undefined || raw.route_type === null ? -1 : Number(raw.route_type),
+        directionId: raw.direction_id === undefined || raw.direction_id === null ? -1 : Number(raw.direction_id),
+        stopId: entityText(raw.stop, 80),
+        tripId: entityText(raw.trip, 100)
+      }
+      if (entity.routeId === "" && entity.routeType < 0 && entity.stopId === "" && entity.tripId === "") continue
+      if (stopSet && entity.stopId !== "" && !stopSet[entity.stopId]) continue
+      if (routeScope !== "" && entity.routeId !== "" && entity.routeId !== routeScope) continue
+      var key = [entity.routeId, entity.routeType, entity.directionId, entity.stopId, entity.tripId].join("|")
+      if (seen[key]) continue
+      seen[key] = true
+      entities.push(entity)
+    }
+    if (!entities.length) continue
+
+    var effect = boundedText(alert.attributes.effect, 40)
+    var known = Object.prototype.hasOwnProperty.call(ALERT_EFFECTS, effect) ? ALERT_EFFECTS[effect] : null
+    out.push({
+      id: boundedText(alert.id, 80),
+      effect: effect,
+      level: known ? known[0] : "info",
+      effectLabel: known ? known[1] : "Notice",
+      severity: Number(alert.attributes.severity) || 0,
+      header: header,
+      entities: entities
+    })
+  }
+  return sortAlerts(out)
+}
+
+function sortAlerts(alerts) {
+  return alerts.sort(function(a, b) {
+    return ALERT_LEVEL_ORDER[a.level] - ALERT_LEVEL_ORDER[b.level]
+      || b.severity - a.severity
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  })
+}
+
+// An entity's fields intersect: route + stop means that route at that stop,
+// never the whole route. An absent field matches anything.
+// target.stopSet null leaves stop-scoped entities unmatched.
+function entityMatches(entity, effect, target) {
+  if (entity.routeId !== "" && entity.routeId !== target.routeId) return false
+  if (entity.routeType >= 0 && target.routeType >= 0 && entity.routeType !== target.routeType) return false
+  if (entity.directionId >= 0 && target.directionId >= 0
+      && entity.directionId !== target.directionId) return false
+  if (entity.stopId !== "" && !(target.stopSet && target.stopSet[entity.stopId])) return false
+  // A cancelled trip has left the predictions, so it can never match a shown
+  // departure; it still explains the gap for its route and direction.
+  if (entity.tripId !== "" && !target.tripSet[entity.tripId])
+    return effect === "CANCELLATION" && entity.routeId !== ""
+  return true
+}
+
+function alertMatches(alert, target) {
+  for (var i = 0; i < alert.entities.length; i++)
+    if (entityMatches(alert.entities[i], alert.effect, target)) return true
+  return false
+}
+
+function groupTarget(group) {
+  var stopSet = dictionary()
+  stopSet[group.stopId] = true
+  var tripSet = dictionary()
+  if (group.tripId) tripSet[group.tripId] = true
+  for (var i = 0; i < group.times.length; i++)
+    if (group.times[i].tripId) tripSet[group.times[i].tripId] = true
+  return { routeId: group.routeId, routeType: group.routeType,
+    directionId: group.directionId, stopSet: stopSet, tripSet: tripSet }
+}
+
+// Where each alert belongs on the board, most specific place first:
+//   groups — rows it affects, keyed by linePinKey
+//   stops  — stations it names that have no affected row (a closed station)
+//   other  — severe alerts with no row anywhere (a suspended line)
+// Informational alerts stay off the board; the line view shows them.
+function placeAlerts(alerts, board) {
+  var placed = { groups: dictionary(), stops: dictionary(), other: [] }
+  var stops = board && board.stops ? board.stops : []
+  var targets = []
+  for (var s = 0; s < stops.length; s++)
+    for (var g = 0; g < stops[s].groups.length; g++)
+      targets.push({ key: linePinKey(stops[s].groups[g]), stopId: stops[s].id,
+        target: groupTarget(stops[s].groups[g]) })
+
+  var list = alerts || []
+  for (var i = 0; i < list.length; i++) {
+    var alert = list[i]
+    if (alert.level === "info") continue
+    var coveredStops = dictionary()
+    var shown = false
+    for (var t = 0; t < targets.length; t++) {
+      if (!alertMatches(alert, targets[t].target)) continue
+      if (!placed.groups[targets[t].key]) placed.groups[targets[t].key] = []
+      placed.groups[targets[t].key].push(alert)
+      coveredStops[targets[t].stopId] = true
+      shown = true
+    }
+    for (var n = 0; n < stops.length; n++) {
+      var stopId = stops[n].id
+      if (coveredStops[stopId]) continue
+      var named = alert.entities.some(function(entity) {
+        return entity.stopId === stopId && entity.tripId === ""
+      })
+      if (!named) continue
+      if (!placed.stops[stopId]) placed.stops[stopId] = []
+      placed.stops[stopId].push(alert)
+      shown = true
+    }
+    if (!shown && alert.level === "severe") placed.other.push(alert)
+  }
+  return placed
+}
+
+// Alerts for an open line: route-wide ones, those at stops along this trip,
+// and those about the trip itself. The board's alerts join in so the pane is
+// never emptier than the row that opened it.
+// line: { routeId, routeType, directionId, tripId, stopId, stops }
+function lineAlerts(routeAlerts, boardAlerts, line) {
+  if (!line || !line.routeId) return []
+  var stopSet = dictionary()
+  if (line.stopId) stopSet[line.stopId] = true
+  var lineStops = line.stops || []
+  for (var s = 0; s < lineStops.length; s++) stopSet[lineStops[s].id] = true
+  var tripSet = dictionary()
+  if (line.tripId) tripSet[line.tripId] = true
+  var target = { routeId: line.routeId, routeType: line.routeType,
+    directionId: line.directionId, stopSet: stopSet, tripSet: tripSet }
+
+  var seen = dictionary()
+  var out = []
+  var list = (routeAlerts || []).concat(boardAlerts || [])
+  for (var i = 0; i < list.length; i++) {
+    if (seen[list[i].id] || !alertMatches(list[i], target)) continue
+    seen[list[i].id] = true
+    out.push(list[i])
+  }
+  return sortAlerts(out)
+}
+
 // included[] → { route: {id: obj}, trip: {id: obj}, stop: {id: obj} }
 // The outer index is itself a null-prototype dictionary: payloads are
 // untrusted input, and an object literal here would let an included entry
@@ -428,7 +639,8 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
       group.times.push({
         ms: row.timeMs,
         label: countdownLabel(row.timeMs - nowMs),
-        status: row.status
+        status: row.status,
+        tripId: row.tripId
       })
     } else {
       // Overflow is counted per stop+group: two configured stops can share a
@@ -450,7 +662,7 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
       return at - bt
     })
     for (var k = 0; k < stopGroups.length; k++) {
-      stopGroups[k].more = overflow[stopId + "|" + stopGroups[k].key] || 0
+      stopGroups[k].more = overflow[id + "|" + stopGroups[k].key] || 0
       if (stopGroups[k].times.length) {
         // Bar label wants the soonest departure across every configured stop,
         // not merely the first stop that happens to have service.
@@ -759,6 +971,11 @@ if (typeof module !== "undefined") {
     stationsUrl: stationsUrl,
     lineStopsUrl: lineStopsUrl,
     vehiclesUrl: vehiclesUrl,
+    stopAlertsUrl: stopAlertsUrl,
+    routeAlertsUrl: routeAlertsUrl,
+    parseAlerts: parseAlerts,
+    placeAlerts: placeAlerts,
+    lineAlerts: lineAlerts,
     parseLineStops: parseLineStops,
     parseVehicles: parseVehicles,
     indexIncluded: indexIncluded,

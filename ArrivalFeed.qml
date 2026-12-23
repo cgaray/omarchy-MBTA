@@ -38,9 +38,29 @@ Item {
   property real lastRefreshStartedMs: 0
   property var pollingState: PollingPolicy.create()
 
+  // Service alerts for the configured stops. They ride along with each board
+  // refresh instead of polling on their own; SessionCache sets the real cadence.
+  property var alerts: []
+  property real alertsUpdatedMs: 0
+  readonly property var placedAlerts: Mbta.placeAlerts(alerts, board)
+
   signal boardRefreshed()
 
   QtObject { id: arrivalOwner }
+  QtObject { id: alertOwner }
+
+  function refreshAlerts() {
+    // Outlive a few failed requests, but never show a long-dead alert.
+    if (root.alerts.length && Date.now() - root.alertsUpdatedMs > 900000) root.alerts = []
+    if (!root.configuredStopIds.length) return
+    root.requests.request(alertOwner, root.api.stopAlerts(root.configuredStopIds),
+      root.requests.supplemental, function(outcome) {
+        if (outcome.status !== "ok") return
+        root.alerts = outcome.value
+        // A cache hit is at most three minutes old, so "now" is close enough.
+        root.alertsUpdatedMs = Date.now()
+      })
+  }
 
   function demand() {
     return {
@@ -81,6 +101,7 @@ Item {
   }
 
   function finishPoll(token) {
+    root.refreshAlerts()
     var completed = PollingPolicy.complete(root.pollingState, Date.now(), {
       token: token, disposition: "success"
     })
@@ -144,6 +165,8 @@ Item {
   }
 
   onConfiguredStopIdsChanged: {
+    root.requests.cancelOwner(alertOwner)
+    root.alerts = []
     root.rebuildBoard()
     root.reconcilePolling()
   }
@@ -167,5 +190,8 @@ Item {
   }
 
   Component.onCompleted: root.reconcilePolling()
-  Component.onDestruction: root.requests.cancelOwner(arrivalOwner)
+  Component.onDestruction: {
+    root.requests.cancelOwner(arrivalOwner)
+    root.requests.cancelOwner(alertOwner)
+  }
 }

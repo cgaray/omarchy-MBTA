@@ -13,6 +13,7 @@ Item {
 
   required property var requests
   property var board: null
+  property var boardAlerts: []
   property string activityMode: "hidden"
   // Injected by the host so all workflows share one descriptor seam.
   property var api: MbtaApi.create(Mbta)
@@ -20,12 +21,19 @@ Item {
   property string activeLineKey: ""
   property string activeLineRouteId: ""
   property string activeLineTripId: ""
+  property int activeLineRouteType: -1
   property int activeLineDirectionId: -1
   property string activeLineHeadsign: ""
   property string activeLineStopId: ""
   property var activeLineBadge: null
   property var lineStops: []
   property var lineVehicles: []
+  property var routeAlerts: []
+  readonly property var lineAlerts: Mbta.lineAlerts(routeAlerts, boardAlerts, {
+    routeId: activeLineRouteId, routeType: activeLineRouteType,
+    directionId: activeLineDirectionId, tripId: activeLineTripId,
+    stopId: activeLineStopId, stops: lineStops
+  })
   property bool lineLoading: false
   property string lineError: ""
   property bool lineVisible: false
@@ -39,6 +47,7 @@ Item {
 
   QtObject { id: lineStopsOwner }
   QtObject { id: lineVehiclesOwner }
+  QtObject { id: lineAlertsOwner }
 
   function toggleLine(group) {
     if (!group) return
@@ -62,6 +71,7 @@ Item {
     lineTransitionTimer.stop()
     root.activeLineKey = String(group.key)
     root.activeLineRouteId = String(group.routeId)
+    root.activeLineRouteType = Number(group.routeType)
     root.activeLineTripId = String(group.tripId || "")
     root.activeLineDirectionId = Number(group.directionId)
     root.activeLineHeadsign = String(group.headsign || "")
@@ -69,6 +79,8 @@ Item {
     root.activeLineBadge = group.badge
     root.lineStops = []
     root.lineVehicles = []
+    root.requests.cancelOwner(lineAlertsOwner)
+    root.routeAlerts = []
     root.lineError = ""
     root.lineLoading = true
     root.lineVisible = true
@@ -80,11 +92,24 @@ Item {
       root.lineError = "No route trip available"
     }
     root.reconcileLinePolling()
+    root.refreshLineAlerts()
+  }
+
+  // Asked for on line-open and after each vehicle refresh; SessionCache keeps
+  // most of those off the network. Failure leaves the previous alerts alone.
+  function refreshLineAlerts() {
+    var generation = root.lineGeneration
+    root.requests.request(lineAlertsOwner, root.api.routeAlerts(root.activeLineRouteId),
+      root.requests.supplemental, function(outcome) {
+        if (generation !== root.lineGeneration || outcome.status !== "ok") return
+        root.routeAlerts = outcome.value
+      })
   }
 
   function closeLine() {
     root.lineVisible = false
     root.lineGeneration++
+    root.requests.cancelOwner(lineAlertsOwner)
     root.reconcileLinePolling()
     lineTransitionTimer.restart()
   }
@@ -172,6 +197,7 @@ Item {
       } else {
         root.lineError = "Live vehicles unavailable"
       }
+      root.refreshLineAlerts()
       root.completeLineJob(token, "success", 0)
     })
   }
@@ -184,12 +210,14 @@ Item {
       root.activeLineKey = ""
       root.activeLineRouteId = ""
       root.activeLineTripId = ""
+      root.activeLineRouteType = -1
       root.activeLineDirectionId = -1
       root.activeLineHeadsign = ""
       root.activeLineStopId = ""
       root.activeLineBadge = null
       root.lineStops = []
       root.lineVehicles = []
+      root.routeAlerts = []
       root.lineLoading = false
       root.lineError = ""
       root.reconcileLinePolling()
@@ -207,5 +235,6 @@ Item {
   Component.onDestruction: {
     root.requests.cancelOwner(lineStopsOwner)
     root.requests.cancelOwner(lineVehiclesOwner)
+    root.requests.cancelOwner(lineAlertsOwner)
   }
 }
