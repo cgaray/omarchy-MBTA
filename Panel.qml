@@ -545,8 +545,7 @@ Panel {
             results: root.stationResults
             selectedIndex: root.resultIndex
             configuredStopIds: root.configuredStopIds
-            emptyText: root.stationQuery !== "" && root.stationResults.length === 0
-              ? (root.feed && root.feed.finder.stationsLoading ? "Loading stations…" : "No stations match") : ""
+            emptyText: panelSession.stationMessage
             onPick: function(at) { panelSession.pickResult(at) }
             onHoveredRow: function(at) { panelSession.resultIndex = at }
           }

@@ -70,6 +70,14 @@ omarchy bar move io.github.cgaray.mbta --section right
 
 The plugin uses anonymous MBTA access and does not store API credentials.
 
+> **Your saved address is not encrypted.** The last address, place, or
+> coordinates you searched near is kept as plain text (`lastAddress`) in
+> Omarchy's `shell.json`. If you publish or sync your dotfiles, delete
+> that value first.
+> Addresses and place names you search for are also sent to OpenStreetMap's
+> Nominatim service to be turned into coordinates, and the coordinates are sent
+> to the MBTA to find nearby stops.
+
 ## IPC
 
 ```sh
@@ -90,7 +98,8 @@ omarchy-shell shell summon io.github.cgaray.mbta '{}'
 Predictions are requested at startup and every 60–300 seconds (60 seconds by
 default). Empty predictions may use a schedule response cached for five
 minutes. A visible line view requests vehicles every 60 seconds; polling stops
-when the panel or line view is hidden. Service alerts are requested alongside
+when the panel or line view is hidden. All polling pauses while the screen is
+locked and resumes with a fresh fetch when you unlock. Service alerts are requested alongside
 those refreshes, after departures, and cached for three minutes. All MBTA requests share a conservative
 rolling budget of 12 requests per minute, below the anonymous API limit of 20;
 throttled line details retry without sending additional requests.
@@ -98,8 +107,8 @@ Address requests only occur after the corresponding user action.
 
 Selected stop IDs, the optional pinned line, picker mode, radius, and saved
 location are retained in Omarchy's widget settings. Removing the plugin may
-leave its widget settings in Omarchy's shell configuration; clear the saved
-location and pin in the panel before removal if desired.
+leave its widget settings in Omarchy's shell configuration; delete the
+widget's `lastAddress` and `pinnedLine` values there if you want them gone.
 
 Runtime dependencies: Python 3 and the standard library. Network responses are
 fetched through the bundled allowlisted adapter with endpoint-specific byte

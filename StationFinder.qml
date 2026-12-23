@@ -17,6 +17,7 @@ Item {
   property var stationsCache: null
   property bool stationsLoading: false
   property real stationsLastAttemptMs: 0
+  property string stationsError: ""
 
   // ---- Nearby-station state. Nearby searches always use coordinates or an
   // address supplied by the user.
@@ -41,13 +42,18 @@ Item {
 
   function ensureStations() {
     if (root.stationsCache !== null || root.stationsLoading) return
-    if (root.within(root.stationsLastAttemptMs, 600000)) return
+    if (root.within(root.stationsLastAttemptMs, 60000)) return
     root.stationsLastAttemptMs = Date.now()
     root.stationsLoading = true
+    root.stationsError = ""
     root.requests.request(stationsOwner, root.api.stations(), root.requests.interactive, function(outcome) {
       root.stationsLoading = false
-      if (outcome.status === "ok") root.stationsCache = outcome.value
-      else console.warn("[mbta] station list unavailable:", outcome.error.kind)
+      if (outcome.status === "ok") {
+        root.stationsCache = outcome.value
+        return
+      }
+      root.stationsError = "Could not load the station list; search again in a minute"
+      console.warn("[mbta] station list unavailable:", outcome.error.kind)
     })
   }
 

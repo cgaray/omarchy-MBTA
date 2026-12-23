@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.cgaray.mbta",
   "name": "MBTA",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "author": "Christopher Garay",
   "license": "MIT",
   "description": "Live MBTA arrival times for your stations in the Omarchy bar — subway, Silver Line, bus, commuter rail, and ferry countdowns with a departure-board panel and station picker (search by name or scan around any address).",

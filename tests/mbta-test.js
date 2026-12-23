@@ -263,7 +263,12 @@ var cases = [
     assert.strictEqual(Mbta.countdownLabel(60000), "1m")
     assert.strictEqual(Mbta.countdownLabel(61000), "2m")
     assert.strictEqual(Mbta.countdownLabel(119000), "2m")
-    assert.strictEqual(Mbta.countdownLabel(91 * 60000), "")
+    assert.strictEqual(Mbta.countdownLabel(90 * 60000), "90m")
+    assert.strictEqual(Mbta.countdownLabel(91 * 60000), "1h31")
+    assert.strictEqual(Mbta.countdownLabel(119 * 60000 + 1), "2h00")
+    assert.strictEqual(Mbta.countdownLabel(125 * 60000), "2h05")
+    assert.strictEqual(Mbta.countdownLabel(599 * 60000), "9h59")
+    assert.strictEqual(Mbta.countdownLabel(635 * 60000), "10h")
   }],
 
   ["buildBoard groups by route+direction+headsign under the right stop", function() {
@@ -322,7 +327,7 @@ var cases = [
   ["buildBoard borrows a scheduled trip's stop order for added trips", function() {
     function row(trip, minute, overrides) {
       return Object.assign({ routeId: "Green-D", tripId: trip, stopId: "a",
-        headsign: "Union Square", directionId: 1, timeMs: NOW + minute * 60000,
+        headsign: "Union Square", directionId: 1, departureMs: NOW + minute * 60000,
         status: "", realtime: true }, overrides || {})
     }
     function groups(rows, cap) {

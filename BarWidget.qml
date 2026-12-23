@@ -22,6 +22,8 @@ BarWidget {
 
   readonly property string fetchHelper: String(Qt.resolvedUrl("bin/mbta-fetch")).replace(/^file:\/\//, "")
   readonly property var api: MbtaApi.create(Mbta)
+  // Omarchy versions without this flag leave it undefined: never pause there.
+  readonly property bool sessionLocked: !!root.bar && root.bar.sessionLocked === true
 
   RequestCoordinator {
     id: requests
@@ -61,6 +63,7 @@ BarWidget {
     perGroupCap: settingsAdapter.perGroupCap
     scheduleFallback: settingsAdapter.scheduleFallback
     pinnedLineKey: settingsAdapter.pinnedLineKey
+    paused: root.sessionLocked
   }
 
   RouteExplorer {
@@ -70,6 +73,7 @@ BarWidget {
     board: arrivalFeed.board
     boardAlerts: arrivalFeed.alerts
     activityMode: panelLoader.item ? panelLoader.item.activity.mode : "hidden"
+    paused: root.sessionLocked
   }
 
   // ---- Panel lifecycle plumbing (shape contract for summon/hide routing).
