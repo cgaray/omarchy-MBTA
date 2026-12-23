@@ -12,6 +12,8 @@ Item {
   height: 0
 
   required property string helper
+  // Extras such as alerts: always behind departures and line details.
+  readonly property int supplemental: -100
   readonly property int background: 0
   readonly property int interactive: 100
   property var activeDone: null

@@ -66,6 +66,8 @@ BarWidget {
   readonly property string nextLabel: arrivalFeed.nextLabel
   readonly property bool nextLabelPinned: arrivalFeed.nextLabelPinned
   readonly property bool hasData: arrivalFeed.hasData
+  readonly property var alerts: arrivalFeed.alerts
+  readonly property var placedAlerts: arrivalFeed.placedAlerts
 
   function refreshIfStale() { arrivalFeed.refreshIfStale() }
   function refreshNow() { arrivalFeed.refreshNow() }
@@ -91,6 +93,7 @@ BarWidget {
   readonly property var activeLineBadge: routeExplorer.activeLineBadge
   readonly property var lineStops: routeExplorer.lineStops
   readonly property var lineVehicles: routeExplorer.lineVehicles
+  readonly property var lineAlerts: routeExplorer.lineAlerts
   readonly property bool lineLoading: routeExplorer.lineLoading
   readonly property string lineError: routeExplorer.lineError
   readonly property bool lineVisible: routeExplorer.lineVisible
@@ -101,6 +104,7 @@ BarWidget {
     requests: requests
     api: root.api
     board: root.board
+    boardAlerts: root.alerts
     activityMode: panelLoader.item ? panelLoader.item.activity.mode : "hidden"
   }
 
@@ -223,7 +227,10 @@ BarWidget {
         loading: root.loading,
         error: root.errorText,
         updated: root.lastUpdated.getTime() > 0 ? root.lastUpdated.toISOString() : null,
-        stops: stops
+        stops: stops,
+        alerts: root.alerts.map(function(alert) {
+          return { effect: alert.effect, severity: alert.severity, header: alert.header }
+        })
       })
     }
   }

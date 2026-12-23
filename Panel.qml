@@ -21,6 +21,7 @@ Panel {
   // Data feed lives on the always-mounted bar widget; this panel only renders it.
   readonly property var feed: hostWidget || null
   readonly property var board: feed && feed.board ? feed.board : null
+  readonly property var placedAlerts: feed ? feed.placedAlerts : null
   readonly property real nowMs: feed ? feed.nowMs : 0
   readonly property bool loading: feed ? feed.loading : false
   readonly property string errorText: feed ? feed.errorText : ""
@@ -318,6 +319,14 @@ Panel {
               width: parent.width
               spacing: Style.space(8)
 
+              // Lines with no departures left to carry a badge.
+              AlertList {
+                width: parent.width
+                alerts: root.placedAlerts ? root.placedAlerts.other : []
+                limit: 3
+                foreground: root.barForeground
+              }
+
               Repeater {
                 model: root.board ? root.board.stops : []
 
@@ -380,6 +389,13 @@ Panel {
                       }
                     }
 
+                    AlertList {
+                      width: parent.width
+                      alerts: root.placedAlerts && root.placedAlerts.stops[stopSection.modelData.id]
+                        ? root.placedAlerts.stops[stopSection.modelData.id] : []
+                      foreground: root.barForeground
+                    }
+
                     Repeater {
                       model: stopSection.modelData.groups
 
@@ -388,6 +404,9 @@ Panel {
                         width: parent.width
                         group: modelData
                         nowMs: root.nowMs
+                        alerts: root.placedAlerts
+                          && root.placedAlerts.groups[modelData.stopId + "|" + modelData.key]
+                          ? root.placedAlerts.groups[modelData.stopId + "|" + modelData.key] : []
                         foreground: root.barForeground
                         selected: root.lineVisible && root.activeLineKey === modelData.key
                           && root.feed.activeLineStopId === modelData.stopId
@@ -544,6 +563,12 @@ Panel {
                 Accessible.onPressAction: if (root.feed) root.feed.closeLine()
               }
             }
+          }
+
+          AlertList {
+            width: parent.width
+            alerts: root.feed ? root.feed.lineAlerts : []
+            foreground: root.barForeground
           }
 
           StripMap {

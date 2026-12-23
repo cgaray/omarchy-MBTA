@@ -15,6 +15,9 @@ Item {
   property color accentColor: Commons.Color.accent
   property color mutedColor: Commons.Color.muted
   property bool selected: false
+  property var alerts: []
+  // Alerts arrive most serious first, so the first one sets the badge.
+  readonly property var topAlert: root.alerts && root.alerts.length > 0 ? root.alerts[0] : null
   readonly property color routeColor: root.group && root.group.badge
     ? ("#" + root.group.badge.color) : root.accentColor
   readonly property int hiddenTimeCount: root.group && root.group.times
@@ -34,6 +37,7 @@ Item {
       ? root.group.badge.label + " " : "")
     + (root.group && root.group.headsign !== "" ? "toward " + root.group.headsign : "Departures")
     + (primaryLabel !== "" ? ", next " + primaryLabel : "")
+    + (root.topAlert ? ", alert: " + root.topAlert.effectLabel : "")
     + (root.selected ? ", selected" : "")
 
   Rectangle {
@@ -84,14 +88,39 @@ Item {
     Text {
       anchors.verticalCenter: parent.verticalCenter
       width: Math.max(0, contentRow.width - badgeSlot.width - timeCluster.width
-        - toggleIndicator.width - (statusLabel.visible ? statusLabel.width : 0)
-        - root.spacing * (statusLabel.visible ? 4 : 3))
+        - toggleIndicator.width - (statusLabel.visible ? statusLabel.width + root.spacing : 0)
+        - (alertBadge.visible ? alertBadge.width + root.spacing : 0) - root.spacing * 3)
       text: root.group && root.group.headsign !== "" ? root.group.headsign : "Departures"
       textFormat: Text.PlainText
       color: root.foreground
       font.family: Style.font.family
       font.pixelSize: Style.font.body
       elide: Text.ElideRight
+    }
+
+    // Something is wrong on this line; opening the row explains what.
+    Rectangle {
+      id: alertBadge
+      readonly property color tint: !!root.topAlert && root.topAlert.level === "severe"
+        ? Commons.Color.urgent
+        : (Commons.Color.warning !== undefined ? Commons.Color.warning : "#E0A030")
+      visible: !!root.topAlert
+      width: Style.space(16)
+      height: width
+      radius: width / 2
+      color: Qt.alpha(alertBadge.tint, 0.18)
+      border.width: 1
+      border.color: Qt.alpha(alertBadge.tint, 0.55)
+      anchors.verticalCenter: parent.verticalCenter
+
+      Text {
+        anchors.centerIn: parent
+        text: "!"
+        color: alertBadge.tint
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        font.bold: true
+      }
     }
 
     // Live prediction status ("Delayed", "Approaching", …) when the API

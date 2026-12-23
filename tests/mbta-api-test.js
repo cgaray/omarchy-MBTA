@@ -54,6 +54,16 @@ assert.strictEqual(Api.accept(vehicles, JSON.stringify({ data: [{
 
 assert.deepStrictEqual(Api.accept(Api.nearby(42.35, -71.06, 1), '{"data":[]}'), [])
 
+var stopAlerts = Api.stopAlerts(["place-dwnxg", "place-north"])
+assert.deepStrictEqual([stopAlerts.kind, stopAlerts.profile, stopAlerts.cacheKey, stopAlerts.cacheNamespace],
+  ["alerts", "alerts", "alerts:stops:place-dwnxg,place-north", "alerts"])
+assert.ok(stopAlerts.url.indexOf("filter%5Bstop%5D=place-dwnxg%2Cplace-north") > 0)
+assert.ok(stopAlerts.url.indexOf("filter%5Bdatetime%5D=NOW") > 0)
+assert.ok(Api.routeAlerts("Red").url.indexOf("filter%5Broute%5D=Red") > 0)
+assert.notStrictEqual(Api.routeAlerts("Red").cacheKey, stopAlerts.cacheKey)
+assert.deepStrictEqual(stopAlerts.accept('{"data":[]}'), [])
+assert.throws(function() { stopAlerts.accept("{}") })
+
 assert.throws(function() { Api.accept(predictions, "not-json") })
 assert.throws(function() { Api.accept({ kind: "predictions" }, "{}") })
 assert.throws(function() { Api.accept(Api.stations(), "{}") })

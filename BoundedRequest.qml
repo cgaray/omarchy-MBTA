@@ -27,6 +27,7 @@ Item {
     case "nearby": return { bytes: 1048576, seconds: 12 }
     case "line-stops": return { bytes: 1048576, seconds: 10 }
     case "line-vehicles": return { bytes: 1048576, seconds: 8 }
+    case "alerts": return { bytes: 2097152, seconds: 8 }
     default: return null
     }
   }

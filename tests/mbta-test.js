@@ -69,6 +69,26 @@ function iso(minutesFromNow) {
   return new Date(NOW + minutesFromNow * 60000).toISOString()
 }
 
+function alertPayload(id, effect, entities, severity) {
+  return { id: id, type: "alert", attributes: { effect: effect, severity: severity || 5,
+    header: id + " header", informed_entity: entities } }
+}
+
+// Two Red Line rows at one station, a commuter rail row, and an empty station.
+function alertBoard() {
+  function row(route, trip, stop, headsign, direction, minute) {
+    return { routeId: route, tripId: trip, stopId: stop, headsign: headsign,
+      directionId: direction, timeMs: NOW + minute * 60000, status: "", realtime: true }
+  }
+  return Mbta.buildBoard([
+    row("Red", "t1", "place-dwnxg", "Ashmont", 0, 2),
+    row("Red", "t2", "place-dwnxg", "Alewife", 1, 3),
+    row("CR-Lowell", "first", "place-north", "Lowell", 0, 4),
+    row("CR-Lowell", "later", "place-north", "Lowell", 0, 40)
+  ], Mbta.indexIncluded([includedRoute("Red", { type: 1 }), includedRoute("CR-Lowell", { type: 2 })]),
+  ["place-dwnxg", "place-north", "place-empty"], NOW, 3)
+}
+
 var cases = [
 
   ["parseStopIds trims, drops empties and duplicates", function() {
@@ -700,6 +720,80 @@ var cases = [
     assert.strictEqual(duped[0].fraction, 1)
     assert.deepStrictEqual(Mbta.parseVehicles({ data: [] }, stops), [])
     assert.deepStrictEqual(Mbta.parseVehicles(null, []), [])
+  }],
+
+  ["parseAlerts normalizes, scopes entities, and orders by seriousness", function() {
+    var alerts = Mbta.parseAlerts({ data: [
+      alertPayload("delay", "DELAY", [{ route: "Red", route_type: 1 }], 5),
+      alertPayload("closed", "STATION_CLOSURE", [
+        { stop: "place-dwnxg", route: "Red", route_type: 1, activities: ["BOARD"] },
+        { stop: "place-dwnxg", route: "Red", route_type: 1, activities: ["EXIT"] },
+        { stop: "70077", route: "Red", route_type: 1 }], 3),
+      alertPayload("elsewhere", "STOP_CLOSURE", [{ stop: "place-davis", route: "Red" }]),
+      alertPayload("lift", "DELAY", [{ stop: "place-dwnxg", facility: "804" }]),
+      alertPayload("odd", "__proto__", [{ route: "Red" }]),
+      { id: "blank", attributes: { header: "", informed_entity: [{ route: "Red" }] } },
+      null
+    ] }, { stopIds: ["place-dwnxg"] })
+    assert.deepStrictEqual(alerts.map(function(a) { return a.id + ":" + a.level }),
+      ["closed:severe", "delay:warning", "odd:info"])
+    assert.strictEqual(alerts[0].entities.length, 1)
+    assert.strictEqual(alerts[0].effectLabel, "Station closed")
+    assert.deepStrictEqual(Mbta.parseAlerts(null, {}), [])
+  }],
+
+  ["placeAlerts matches rows by route, direction, stop, and trip", function() {
+    var board = alertBoard()
+    function rowsFor(effect, entity) {
+      var alerts = Mbta.parseAlerts({ data: [alertPayload("x", effect, [entity])] },
+        { stopIds: ["place-dwnxg", "place-north"] })
+      return Object.keys(Mbta.placeAlerts(alerts, board).groups).sort()
+    }
+    var south = "place-dwnxg|Red|0|Ashmont"
+    var north = "place-dwnxg|Red|1|Alewife"
+    var rail = "place-north|CR-Lowell|0|Lowell"
+    assert.deepStrictEqual(rowsFor("DELAY", { route: "Red", route_type: 1 }), [south, north])
+    assert.deepStrictEqual(rowsFor("DELAY", { route: "Red", direction_id: 0 }), [south])
+    assert.deepStrictEqual(rowsFor("DELAY", { stop: "place-dwnxg" }), [south, north])
+    assert.deepStrictEqual(rowsFor("DELAY", { route: "Red", stop: "place-north" }), [])
+    assert.deepStrictEqual(rowsFor("DELAY", { route_type: 2 }), [rail])
+    assert.deepStrictEqual(rowsFor("DELAY", { route: "CR-Lowell", trip: "later" }), [rail])
+    assert.deepStrictEqual(rowsFor("DELAY", { route: "CR-Lowell", trip: "not-shown" }), [])
+    assert.deepStrictEqual(rowsFor("CANCELLATION",
+      { route: "CR-Lowell", trip: "gone", direction_id: 0 }), [rail])
+    assert.deepStrictEqual(rowsFor("CANCELLATION",
+      { route: "CR-Lowell", trip: "gone", direction_id: 1 }), [])
+  }],
+
+  ["placeAlerts keeps closed stations and suspended lines visible", function() {
+    var alerts = Mbta.parseAlerts({ data: [
+      alertPayload("closed", "STATION_CLOSURE", [{ stop: "place-empty", route: "Blue" }]),
+      alertPayload("suspended", "SUSPENSION", [{ route: "Orange", route_type: 1 }]),
+      alertPayload("detour", "DETOUR", [{ route: "39", route_type: 3 }]),
+      alertPayload("fyi", "NOTICE", [{ route: "Red" }])
+    ] }, { stopIds: ["place-dwnxg", "place-north", "place-empty"] })
+    var placed = Mbta.placeAlerts(alerts, alertBoard())
+    assert.deepStrictEqual(Object.keys(placed.groups), [])
+    assert.deepStrictEqual(placed.stops["place-empty"].map(function(a) { return a.id }), ["closed"])
+    assert.deepStrictEqual(placed.other.map(function(a) { return a.id }), ["suspended"])
+    assert.deepStrictEqual(Mbta.placeAlerts(alerts, null).other.length, 2)
+  }],
+
+  ["lineAlerts merges sources and limits stop alerts to this trip's stops", function() {
+    var routeWide = Mbta.parseAlerts({ data: [
+      alertPayload("delay", "DELAY", [{ route: "Red" }]),
+      alertPayload("ahead", "STATION_CLOSURE", [{ route: "Red", stop: "place-asmnl" }]),
+      alertPayload("branch", "STATION_CLOSURE", [{ route: "Red", stop: "place-brntn" }]),
+      alertPayload("fyi", "NOTICE", [{ route: "Red" }])
+    ] }, { routeId: "Red" })
+    var board = Mbta.parseAlerts({ data: [alertPayload("delay", "DELAY", [{ route: "Red" }])] },
+      { stopIds: ["place-dwnxg"] })
+    var line = { routeId: "Red", routeType: 1, directionId: 0, tripId: "t1",
+      stopId: "place-dwnxg", stops: [{ id: "place-dwnxg" }, { id: "place-asmnl" }] }
+    assert.deepStrictEqual(Mbta.lineAlerts(routeWide, board, line).map(function(a) { return a.id }),
+      ["ahead", "delay", "fyi"])
+    line.routeId = ""
+    assert.deepStrictEqual(Mbta.lineAlerts(routeWide, board, line), [])
   }]
 ]
 
