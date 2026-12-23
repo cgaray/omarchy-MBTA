@@ -13,14 +13,13 @@ BarWidget {
   id: root
   moduleName: "io.github.cgaray.mbta"
 
-  // ---- Settings compatibility surface. MbtaSettings owns all interpretation
-  // and mutations; the host adapter only echoes and persists a complete entry.
-  readonly property var configuredStopIds: settingsAdapter.configuredStopIds
-  readonly property int refreshSec: settingsAdapter.refreshSec
-  readonly property int perGroupCap: settingsAdapter.perGroupCap
-  readonly property bool scheduleFallback: settingsAdapter.scheduleFallback
-  readonly property string pinnedLineKey: settingsAdapter.pinnedLineKey
+  // ---- Panel-facing surface. The panel reads each concern from the module
+  // that owns it; new panel needs belong there, not as members here.
   readonly property var mbtaSettings: settingsAdapter
+  readonly property var arrivals: arrivalFeed
+  readonly property var line: routeExplorer
+  readonly property var finder: stationFinder
+
   readonly property string fetchHelper: String(Qt.resolvedUrl("bin/mbta-fetch")).replace(/^file:\/\//, "")
   readonly property var api: MbtaApi.create(Mbta)
 
@@ -29,17 +28,14 @@ BarWidget {
     helper: root.fetchHelper
   }
 
-  // Station discovery (picker cache + name/nearby flows) lives in its own
-  // nonvisual seam; Panel reaches it through `finder`.
   StationFinder {
     id: stationFinder
     requests: requests
     api: root.api
   }
-  readonly property var finder: stationFinder
 
-  // ---- Panel lifecycle plumbing (shape contract for summon/hide routing).
-
+  // MbtaSettings owns all interpretation and mutations; this adapter only
+  // echoes and persists a complete entry.
   QtObject {
     id: settingsOwnerAdapter
 
@@ -56,76 +52,25 @@ BarWidget {
     source: root.settings || ({})
   }
 
-  // ---- Arrival-feed compatibility surface consumed by Panel, IPC, and the bar.
-  readonly property var board: arrivalFeed.board
-  readonly property bool loading: arrivalFeed.loading
-  readonly property string errorText: arrivalFeed.errorText
-  readonly property date lastUpdated: arrivalFeed.lastUpdated
-  readonly property real lastRefreshStartedMs: arrivalFeed.lastRefreshStartedMs
-  readonly property real nowMs: arrivalFeed.nowMs
-  readonly property string nextLabel: arrivalFeed.nextLabel
-  readonly property bool nextLabelPinned: arrivalFeed.nextLabelPinned
-  readonly property bool hasData: arrivalFeed.hasData
-  readonly property var alerts: arrivalFeed.alerts
-  readonly property var placedAlerts: arrivalFeed.placedAlerts
-
-  function refreshIfStale() { arrivalFeed.refreshIfStale() }
-  function refreshNow() { arrivalFeed.refreshNow() }
-
   ArrivalFeed {
     id: arrivalFeed
     requests: requests
     api: root.api
-    configuredStopIds: root.configuredStopIds
-    refreshSec: root.refreshSec
-    perGroupCap: root.perGroupCap
-    scheduleFallback: root.scheduleFallback
-    pinnedLineKey: root.pinnedLineKey
+    configuredStopIds: settingsAdapter.configuredStopIds
+    refreshSec: settingsAdapter.refreshSec
+    perGroupCap: settingsAdapter.perGroupCap
+    scheduleFallback: settingsAdapter.scheduleFallback
+    pinnedLineKey: settingsAdapter.pinnedLineKey
   }
-
-  // Station picker cache and nearby-search state moved to StationFinder.qml;
-  // Panel reaches them through `finder`.
-
-  // Compatibility surface while Panel remains hosted by the bar widget.
-  readonly property string activeLineKey: routeExplorer.activeLineKey
-  readonly property string activeLineHeadsign: routeExplorer.activeLineHeadsign
-  readonly property string activeLineStopId: routeExplorer.activeLineStopId
-  readonly property var activeLineBadge: routeExplorer.activeLineBadge
-  readonly property var lineStops: routeExplorer.lineStops
-  readonly property var lineVehicles: routeExplorer.lineVehicles
-  readonly property var lineAlerts: routeExplorer.lineAlerts
-  readonly property bool lineLoading: routeExplorer.lineLoading
-  readonly property string lineError: routeExplorer.lineError
-  readonly property bool lineVisible: routeExplorer.lineVisible
-  readonly property string activeLinePinKey: routeExplorer.activeLinePinKey
 
   RouteExplorer {
     id: routeExplorer
     requests: requests
     api: root.api
-    board: root.board
-    boardAlerts: root.alerts
+    board: arrivalFeed.board
+    boardAlerts: arrivalFeed.alerts
     activityMode: panelLoader.item ? panelLoader.item.activity.mode : "hidden"
   }
-
-  function readSetting(name, fallback) { return settingsAdapter.value(name, fallback) }
-  function updateSettings(patch) { return settingsAdapter.update(patch) }
-
-  function setStopIds(ids) {
-    settingsAdapter.setStopIds(ids)
-    Qt.callLater(refreshNow)
-  }
-
-  function toggleStop(id) {
-    if (settingsAdapter.toggleStop(id)) Qt.callLater(refreshNow)
-  }
-
-  function togglePinnedLine() {
-    settingsAdapter.togglePinnedLine(root.activeLinePinKey)
-  }
-
-  function toggleLine(group) { routeExplorer.toggleLine(group) }
-  function closeLine() { routeExplorer.closeLine() }
 
   // ---- Panel lifecycle plumbing (shape contract for summon/hide routing).
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
@@ -204,13 +149,13 @@ BarWidget {
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
-    function refresh(): void { root.refreshNow() }
+    function refresh(): void { arrivalFeed.refreshNow() }
 
     function status(): string {
       var stops = []
-      if (root.board && root.board.stops) {
-        for (var i = 0; i < root.board.stops.length; i++) {
-          var stop = root.board.stops[i]
+      if (arrivalFeed.board && arrivalFeed.board.stops) {
+        for (var i = 0; i < arrivalFeed.board.stops.length; i++) {
+          var stop = arrivalFeed.board.stops[i]
           var lines = []
           for (var g = 0; g < stop.groups.length; g++) {
           var group = stop.groups[g]
@@ -222,13 +167,13 @@ BarWidget {
         }
       }
       return JSON.stringify({
-        ok: root.errorText === "",
-        next: root.nextLabel,
-        loading: root.loading,
-        error: root.errorText,
-        updated: root.lastUpdated.getTime() > 0 ? root.lastUpdated.toISOString() : null,
+        ok: arrivalFeed.errorText === "",
+        next: arrivalFeed.nextLabel,
+        loading: arrivalFeed.loading,
+        error: arrivalFeed.errorText,
+        updated: arrivalFeed.lastUpdated.getTime() > 0 ? arrivalFeed.lastUpdated.toISOString() : null,
         stops: stops,
-        alerts: root.alerts.map(function(alert) {
+        alerts: arrivalFeed.alerts.map(function(alert) {
           return { effect: alert.effect, severity: alert.severity, header: alert.header }
         })
       })
@@ -241,14 +186,14 @@ BarWidget {
     bar: root.bar
     labelVisible: false
     hasVisualContent: true
-    tooltipText: root.hasData
-      ? "MBTA — " + (root.nextLabelPinned ? "pinned departure " : "next departure ") + root.nextLabel + ", click for arrivals"
+    tooltipText: arrivalFeed.hasData
+      ? "MBTA — " + (arrivalFeed.nextLabelPinned ? "pinned departure " : "next departure ") + arrivalFeed.nextLabel + ", click for arrivals"
       : "MBTA — no live departures"
 
     onPressed: function(b) {
       if (b === Qt.LeftButton) root.toggle()
-      else if (b === Qt.MiddleButton) root.refreshNow()
-      else if (b === Qt.RightButton) root.refreshNow()
+      else if (b === Qt.MiddleButton) arrivalFeed.refreshNow()
+      else if (b === Qt.RightButton) arrivalFeed.refreshNow()
     }
 
     // Vector train asset (assets/train.svg) — crisp at any bar size, same
@@ -269,8 +214,8 @@ BarWidget {
       Text {
         visible: !(button.bar && button.bar.vertical) && text !== ""
         anchors.verticalCenter: parent.verticalCenter
-        text: root.errorText !== "" ? "!" : (root.hasData ? root.nextLabel : "")
-        color: root.errorText !== "" ? button.activeColor : (root.hasData ? button.foreground : Qt.alpha(button.foreground, 0.55))
+        text: arrivalFeed.errorText !== "" ? "!" : (arrivalFeed.hasData ? arrivalFeed.nextLabel : "")
+        color: arrivalFeed.errorText !== "" ? button.activeColor : (arrivalFeed.hasData ? button.foreground : Qt.alpha(button.foreground, 0.55))
         font.family: button.fontFamily
         font.pixelSize: button.fontSize
       }

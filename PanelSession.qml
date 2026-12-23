@@ -132,19 +132,19 @@ Item {
     if (!root.feed || !root.preferences || at < 0 || at >= root.activeResultCount()) return
     var stationId = root.pickerMode === "name"
       ? root.stationResults[at].id : root.feed.finder.nearbyResults[at].id
-    if (root.preferences.toggleStop(stationId) && root.feed.refreshNow)
-      Qt.callLater(root.feed.refreshNow)
+    if (root.preferences.toggleStop(stationId))
+      Qt.callLater(root.feed.arrivals.refreshNow)
     if (root.pickerMode === "name") searchDebounce.restart()
   }
 
   function toggleStop(stationId) {
     if (!root.preferences || !root.preferences.toggleStop(stationId)) return
-    if (root.feed && root.feed.refreshNow) Qt.callLater(root.feed.refreshNow)
+    if (root.feed) Qt.callLater(root.feed.arrivals.refreshNow)
   }
 
   function togglePinnedLine() {
     if (root.preferences && root.feed)
-      root.preferences.togglePinnedLine(root.feed.activeLinePinKey)
+      root.preferences.togglePinnedLine(root.feed.line.activeLinePinKey)
   }
 
   function moveResultSelection(delta) {
