@@ -450,7 +450,7 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
       return at - bt
     })
     for (var k = 0; k < stopGroups.length; k++) {
-      stopGroups[k].more = overflow[stopId + "|" + stopGroups[k].key] || 0
+      stopGroups[k].more = overflow[id + "|" + stopGroups[k].key] || 0
       if (stopGroups[k].times.length) {
         // Bar label wants the soonest departure across every configured stop,
         // not merely the first stop that happens to have service.

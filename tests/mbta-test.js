@@ -297,6 +297,17 @@ var cases = [
     assert.strictEqual(board.stops[0].groups[0].more, 2)
   }],
 
+  ["buildBoard reports each stop's own overflow count", function() {
+    function row(stopId, minute) {
+      return { routeId: "Red", tripId: "t", stopId: stopId, headsign: "Alewife",
+        directionId: 1, timeMs: NOW + minute * 60000, status: "", realtime: true }
+    }
+    var rows = [row("a", 1), row("a", 2), row("a", 3), row("b", 4)]
+    var board = Mbta.buildBoard(rows, Mbta.indexIncluded([]), ["a", "b"], NOW, 1)
+    assert.strictEqual(board.stops[0].groups[0].more, 2)
+    assert.strictEqual(board.stops[1].groups[0].more, 0)
+  }],
+
   ["buildBoard counts overflow per stop when stops share a group key", function() {
     // Two configured stations served by the same route/direction/headsign
     // (e.g. a bus along one corridor): their hidden-departure counts must
