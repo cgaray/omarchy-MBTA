@@ -15,6 +15,14 @@ var DEFAULT_STOP_IDS = [
   "place-haecl",
   "place-sstat"
 ]
+// Names normally come with departures; a quiet default station still needs one.
+var DEFAULT_STOP_NAMES = {
+  "place-dwnxg": "Downtown Crossing",
+  "place-pktrm": "Park Street",
+  "place-gover": "Government Center",
+  "place-haecl": "Haymarket",
+  "place-sstat": "South Station"
+}
 
 // MBTA service type colors, used when a route ships no color of its own.
 var TYPE_FALLBACK_COLORS = {
@@ -715,7 +723,7 @@ function pinnedNextLabel(board, pinKey, nowMs) {
 
 function stopNameFor(id, parentNames) {
   if (parentNames && parentNames[id]) return parentNames[id]
-  return id
+  return Object.prototype.hasOwnProperty.call(DEFAULT_STOP_NAMES, id) ? DEFAULT_STOP_NAMES[id] : id
 }
 
 // The bar pill's countdown: the pinned line's next departure while its group

@@ -23,7 +23,7 @@ Item {
   // Keyboard selection must stay visible; matches the column's row+spacing.
   function scrollToSelected() {
     if (selectedIndex < 0) return
-    var step = Style.space(24) + 2
+    var step = Style.space(28) + 2
     var top = selectedIndex * step
     var bottom = top + step
     if (top < viewport.contentY) viewport.contentY = top
@@ -49,7 +49,7 @@ Item {
         width: parent.width
         text: root.emptyText
         textFormat: Text.PlainText
-        color: Commons.Color.muted
+        color: Qt.alpha(Commons.Color.foreground, 0.62)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
@@ -80,7 +80,7 @@ Item {
     anchors.bottom: parent.bottom
     width: Style.space(3)
     radius: width / 2
-    color: Qt.alpha(Commons.Color.foreground, 0.12)
+    color: "transparent"
 
     Rectangle {
       width: parent.width
@@ -88,7 +88,7 @@ Item {
       y: viewport.contentHeight <= viewport.height ? 0
         : (parent.height - height) * viewport.contentY / (viewport.contentHeight - viewport.height)
       radius: width / 2
-      color: Commons.Color.accent
+      color: Qt.alpha(Commons.Color.foreground, 0.35)
     }
   }
 

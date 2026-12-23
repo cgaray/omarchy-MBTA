@@ -5,7 +5,7 @@ departure across your stations; click it for a full departure board — subway,
 Silver Line, bus, commuter rail, and ferry, with real-time countdowns and the
 MBTA's official route colors.
 
-![preview](preview.png)
+![The departure board for two stations, with the Red Line to Ashmont open beside it](preview.png)
 
 ## Install
 
@@ -32,14 +32,14 @@ omarchy plugin update io.github.cgaray.mbta
   (delay, detour, schedule change). Open the row to read the MBTA's notice.
   Closed stations and suspended lines with no departures left get a notice on
   the board itself.
-- **Pin** in the line pane makes that station and destination feed the bar
+- **Pin to bar** in the line pane makes that station and destination feed the bar
   countdown until it is unpinned.
-- **Manage stations** opens the picker:
+- **Stations** opens the picker:
   - *By name* — search every station in the system ("Davis", "North Station").
   - *Near address* — type your address, place, or raw `lat,lon`, set a radius in
     km, and hit **Find**. When several places match the name, candidates are
     listed so you can pick the right one. The location is saved for future
-    sessions; **⌖ Saved location** reuses it without retyping.
+    sessions; **⌖ Saved** reuses it without retyping.
 - Selected stations persist in shell.json (per-widget settings) and survive
   restarts.
 

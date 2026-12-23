@@ -17,8 +17,8 @@ Rectangle {
   signal hoveredRow(int indexAt)
 
   width: parent ? parent.width : 0
-  height: Style.space(24)
-  radius: Math.min(4, Style.cornerRadius)
+  height: Style.space(28)
+  radius: Style.cornerRadius
   color: selected ? Style.selectedFillFor(Commons.Color.foreground, Commons.Color.accent)
                   : (picked ? Qt.alpha(Commons.Color.accent, 0.10) : "transparent")
 
@@ -50,7 +50,7 @@ Rectangle {
       visible: root.distanceText !== ""
       text: root.distanceText
       textFormat: Text.PlainText
-      color: Commons.Color.muted
+      color: Qt.alpha(Commons.Color.foreground, 0.62)
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
       anchors.verticalCenter: parent.verticalCenter
