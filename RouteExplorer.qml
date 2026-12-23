@@ -21,6 +21,9 @@ Item {
   property string activeLineKey: ""
   property string activeLineRouteId: ""
   property string activeLineTripId: ""
+  // The trip whose stop order draws the strip. Differs from activeLineTripId
+  // when the row's first trip was added in real time and has no stops.
+  property string activeLineStopOrderTripId: ""
   property int activeLineRouteType: -1
   property int activeLineDirectionId: -1
   property string activeLineHeadsign: ""
@@ -73,6 +76,7 @@ Item {
     root.activeLineRouteId = String(group.routeId)
     root.activeLineRouteType = Number(group.routeType)
     root.activeLineTripId = String(group.tripId || "")
+    root.activeLineStopOrderTripId = String(group.stopOrderTripId || group.tripId || "")
     root.activeLineDirectionId = Number(group.directionId)
     root.activeLineHeadsign = String(group.headsign || "")
     root.activeLineStopId = String(group.stopId || "")
@@ -157,12 +161,12 @@ Item {
   }
 
   function startLineStops(token) {
-    var tripId = root.activeLineTripId
+    var tripId = root.activeLineStopOrderTripId
     var generation = root.lineGeneration
     root.lineLoading = true
     root.requests.request(lineStopsOwner, root.api.exactTripStops(tripId, generation),
       root.requests.interactive, function(outcome) {
-        if (generation !== root.lineGeneration || tripId !== root.activeLineTripId) return
+        if (generation !== root.lineGeneration || tripId !== root.activeLineStopOrderTripId) return
         if (outcome.status !== "ok") {
           if (outcome.error.kind === "rate-limited" && root.lineRetryCount < 1) {
             root.lineRetryCount++
@@ -210,6 +214,7 @@ Item {
       root.activeLineKey = ""
       root.activeLineRouteId = ""
       root.activeLineTripId = ""
+      root.activeLineStopOrderTripId = ""
       root.activeLineRouteType = -1
       root.activeLineDirectionId = -1
       root.activeLineHeadsign = ""
