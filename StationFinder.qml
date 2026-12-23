@@ -33,9 +33,15 @@ Item {
   QtObject { id: geocodeOwner }
   QtObject { id: nearbyOwner }
 
+  // False when the clock was set back past sinceMs, so no wait outlives it.
+  function within(sinceMs, spanMs) {
+    var age = Date.now() - sinceMs
+    return sinceMs > 0 && age >= 0 && age < spanMs
+  }
+
   function ensureStations() {
     if (root.stationsCache !== null || root.stationsLoading) return
-    if (root.stationsLastAttemptMs > 0 && Date.now() - root.stationsLastAttemptMs < 600000) return
+    if (root.within(root.stationsLastAttemptMs, 600000)) return
     root.stationsLastAttemptMs = Date.now()
     root.stationsLoading = true
     root.requests.request(stationsOwner, root.api.stations(), root.requests.interactive, function(outcome) {
@@ -48,9 +54,9 @@ Item {
   function searchStations(query) {
     var q = String(query || "").replace(/^\s+|\s+$/g, "")
     if (q === "" || root.stationsCache === null) return []
-    // 16 keeps word-start matches visible when a street name prefixes many
-    // stops ("Appleton St @ …") without drowning the list.
-    return Mbta.filterStations(root.stationsCache, q, 16)
+    // 40 keeps word-start matches visible when a street name prefixes many
+    // stops, each often listed once per side ("Appleton St @ …"). It scrolls.
+    return Mbta.filterStations(root.stationsCache, q, 40)
   }
 
   // ---- Nearby-station flows. Both entry points converge on fetchNearby.
@@ -70,12 +76,11 @@ Item {
     if (root.locating) return false
     // Nominatim's usage policy asks for at most one request per second; the
     // locating flag only guards overlap, so throttle repeats here too.
-    var nowMs = Date.now()
-    if (root.lastGeocodeStartedMs > 0 && nowMs - root.lastGeocodeStartedMs < 1100) {
+    if (root.within(root.lastGeocodeStartedMs, 1100)) {
       root.nearbyError = "One moment — try that again in a second"
       return false
     }
-    root.lastGeocodeStartedMs = nowMs
+    root.lastGeocodeStartedMs = Date.now()
     var request = root.api.geocode(query)
     root.pendingRadiusKm = radiusKm
     root.locating = true

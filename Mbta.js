@@ -574,13 +574,15 @@ function resolveConfiguredStopId(stopRelId, stopIndex, configuredSet, parentName
   return null
 }
 
-function rowTimeMs(attributes) {
-  var arrival = attributes ? attributes.arrival_time : null
-  var departure = attributes ? attributes.departure_time : null
-  var iso = arrival || departure
-  if (!iso) return NaN
-  var ms = new Date(iso).getTime()
-  return isNaN(ms) ? NaN : ms
+function parseTimeMs(iso) {
+  return iso ? new Date(iso).getTime() : NaN
+}
+
+// When a row is next worth showing: its arrival, or its departure once it has
+// arrived and is waiting at the stop. NaN when it is gone.
+function rowTimeMs(row, nowMs) {
+  if (row.arrivalMs >= nowMs) return row.arrivalMs
+  return row.departureMs >= nowMs ? row.departureMs : NaN
 }
 
 // One candidate train. Rows keep everything the board needs except grouping.
@@ -593,10 +595,13 @@ function collectRows(payload, nowMs, realtime) {
     var entry = data[i]
     if (!entry || entry.type !== (realtime ? "prediction" : "schedule")) continue
     var attrs = entry.attributes || {}
-    var timeMs = rowTimeMs(attrs)
-    if (isNaN(timeMs)) continue
+    // The MBTA leaves departure_time empty where a trip ends: nobody can board.
+    var departureMs = parseTimeMs(attrs.departure_time)
+    if (isNaN(departureMs)) continue
+    var arrivalMs = parseTimeMs(attrs.arrival_time)
+    var timeMs = rowTimeMs({ arrivalMs: arrivalMs, departureMs: departureMs }, nowMs)
     // Only future departures belong on the board.
-    if (timeMs < nowMs) continue
+    if (isNaN(timeMs)) continue
 
     var rel = entry.relationships || {}
     var routeRel = rel.route && rel.route.data ? rel.route.data.id : null
@@ -615,6 +620,8 @@ function collectRows(payload, nowMs, realtime) {
       headsign: headsign,
       directionId: attrs.direction_id === undefined ? -1 : Number(attrs.direction_id),
       timeMs: timeMs,
+      arrivalMs: arrivalMs,
+      departureMs: departureMs,
       status: attrs.status ? boundedText(attrs.status, 40) : "",
       realtime: realtime
     })
@@ -649,10 +656,19 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
     byStop[configuredIds[s]] = []
   }
 
+  // Rows outlive the fetch that made them, so a train may have reached the
+  // platform since. Re-time every row before ordering.
+  var current = []
+  for (var r = 0; r < rows.length; r++) {
+    if (!rows[r]) continue
+    rows[r].timeMs = rowTimeMs(rows[r], nowMs)
+    if (!isNaN(rows[r].timeMs)) current.push(rows[r])
+  }
+  current.sort(function(a, b) { return a.timeMs - b.timeMs })
+
   var overflow = dictionary()
-  for (var i = 0; i < rows.length; i++) {
-    var row = rows[i]
-    if (!row || row.timeMs < nowMs) continue
+  for (var i = 0; i < current.length; i++) {
+    var row = current[i]
     var stopId = resolveConfiguredStopId(row.stopId, stopIndex, configuredSet, parentNames)
     if (!stopId) continue
     row.configuredStopId = stopId
@@ -779,29 +795,47 @@ function barCountdown(board, pinKey, nowMs) {
   }
 }
 
-// MBTA service days run past midnight using 24:xx..27:xx clock values.
+// Boston wall-clock time as a Date whose UTC fields read as local ones. QML's
+// engine has no Intl time zones, so this applies the US rule directly: daylight
+// time from 2:00 on March's second Sunday to 2:00 on November's first.
+function bostonClock(date) {
+  function sundayMs(year, month, nth, utcHour) {
+    var firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay()
+    return Date.UTC(year, month, 1 + (7 - firstWeekday) % 7 + (nth - 1) * 7, utcHour)
+  }
+  var ms = date.getTime()
+  var year = date.getUTCFullYear()
+  var daylight = ms >= sundayMs(year, 2, 2, 7) && ms < sundayMs(year, 10, 1, 6)
+  return new Date(ms - (daylight ? 4 : 5) * 3600000)
+}
+
+// MBTA service days run past midnight using 24:xx..27:xx clock values, and are
+// always Boston's, wherever this computer's clock is set.
 function scheduleWindow(nowDate) {
   function pad(n) { return (n < 10 ? "0" : "") + n }
-  function dayNumber(d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000 }
-  function dateStamp(d) {
-    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
-  }
-  var serviceDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate())
-  if (nowDate.getHours() < 3) serviceDate.setDate(serviceDate.getDate() - 1)
-  function stamp(d) {
-    var hour = (dayNumber(d) - dayNumber(serviceDate)) * 24 + d.getHours()
-    return pad(hour) + ":" + pad(d.getMinutes())
-  }
+  function dayNumber(d) { return Math.floor(d.getTime() / 86400000) }
+  var now = bostonClock(nowDate)
   // The extra five minutes cover the coordinator's schedule-cache lifetime,
   // preserving a full two-hour horizon at the oldest valid cache hit.
-  var end = new Date(nowDate.getTime() + 125 * 60000)
-  return { date: dateStamp(serviceDate), min: stamp(nowDate), max: stamp(end) }
+  var end = bostonClock(new Date(nowDate.getTime() + 125 * 60000))
+  var serviceDay = dayNumber(now) - (now.getUTCHours() < 3 ? 1 : 0)
+  function stamp(d) {
+    var hour = (dayNumber(d) - serviceDay) * 24 + d.getUTCHours()
+    return pad(hour) + ":" + pad(d.getUTCMinutes())
+  }
+  var service = new Date(serviceDay * 86400000)
+  return {
+    date: service.getUTCFullYear() + "-" + pad(service.getUTCMonth() + 1) + "-" + pad(service.getUTCDate()),
+    min: stamp(now),
+    max: stamp(end)
+  }
 }
 
 // Station picker search over the cached stop list (rail stations AND street
 // bus stops). Prefix matches rank above word-start matches, which rank above
-// substrings. Duplicate names collapse to one row: platforms share their
-// station's name, so prefer top-level representatives, then place-* ids.
+// substrings. Platforms, and street stops named after a station, collapse into
+// that station. Street stops that only share a name with each other are usually
+// opposite sides of one street, so each stays, told apart by its stop number.
 function dedupeStops(dataList) {
   var best = dictionary()
   var list = boundedList(dataList, 10000)
@@ -823,13 +857,27 @@ function dedupeStops(dataList) {
     }
 
     var key = name.toLowerCase() + "\u0001" + candidate.municipality.toLowerCase()
-    var incumbent = best[key]
-    if (!incumbent || candidate.rank < incumbent.rank) best[key] = candidate
+    var incumbents = best[key]
+    if (!incumbents || candidate.rank < incumbents[0].rank) best[key] = [candidate]
+    else if (candidate.rank === 1 && incumbents[0].rank === 1) incumbents.push(candidate)
   }
 
   var out = []
-  for (var k in best) out.push(best[k])
+  for (var k in best) {
+    for (var b = 0; b < best[k].length; b++) {
+      best[k][b].detail = best[k].length > 1 ? "stop " + best[k][b].id : ""
+      out.push(best[k][b])
+    }
+  }
   return out
+}
+
+function stationLabel(station, separator) {
+  if (!station) return ""
+  var parts = [station.name]
+  if (station.municipality && station.municipality !== station.name) parts.push(station.municipality)
+  if (station.detail) parts.push(station.detail)
+  return parts.join(separator)
 }
 
 function filterStations(dataList, query, limit) {
@@ -1005,7 +1053,12 @@ function collectNearbyStops(payload, originLat, originLon) {
     if (a.name !== b.name) return a.name < b.name ? -1 : 1
     return a.id < b.id ? -1 : 1
   })
-  return out.slice(0, 100)
+  out = out.slice(0, 100)
+  var named = dictionary()
+  for (var c = 0; c < out.length; c++) named[out[c].name] = (named[out[c].name] || 0) + 1
+  for (var d = 0; d < out.length; d++)
+    out[d].detail = named[out[d].name] > 1 && !out[d].isStation ? "stop " + out[d].id : ""
+  return out
 }
 
 if (typeof module !== "undefined") {
@@ -1043,6 +1096,7 @@ if (typeof module !== "undefined") {
     scheduleWindow: scheduleWindow,
     dedupeStops: dedupeStops,
     filterStations: filterStations,
+    stationLabel: stationLabel,
     escapeRegExp: escapeRegExp,
     parseLatLon: parseLatLon,
     radiusDegrees: radiusDegrees,

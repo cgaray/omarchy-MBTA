@@ -17,6 +17,8 @@ Item {
   property int resultIndex: -1
   property string addressText: ""
   property string radiusText: "1"
+  // The address and radius the visible nearby results answer.
+  property string searchedFor: ""
   readonly property bool stationsReady: !!root.feed && root.feed.finder.stationsCache !== null
 
   signal focusIntent(string target)
@@ -104,11 +106,35 @@ Item {
     return radiusKm
   }
 
+  function nearbyQuery() { return root.addressText.trim() + "|" + root.radiusText.trim() }
+
+  // Enter picks the highlighted row only while the results still answer what
+  // is typed. Otherwise it searches: a stale row must never be added or removed.
+  function submitNearby() {
+    if (!root.feed) return
+    var finder = root.feed.finder
+    var current = root.searchedFor === root.nearbyQuery() && !finder.locating
+      && !finder.nearbyLoading && finder.nearbyError === "" && finder.geocodeCandidates.length === 0
+    if (current && root.resultIndex >= 0 && root.activeResultCount() > 0)
+      root.pickResult(root.resultIndex)
+    else
+      root.triggerNearbySearch()
+  }
+
+  function startNearby(address, radiusKm) {
+    var started = root.feed.finder.findNearby(address, radiusKm)
+    if (started) {
+      root.searchedFor = root.nearbyQuery()
+      root.resultIndex = -1
+    }
+    return started
+  }
+
   function triggerNearbySearch() {
     if (!root.feed) return false
     var address = root.addressText
     var radiusKm = root.parseRadius(root.radiusText)
-    var started = root.feed.finder.findNearby(address, radiusKm)
+    var started = root.startNearby(address, radiusKm)
     if (started && root.preferences) root.preferences.rememberNearby(address, radiusKm)
     return started
   }
@@ -118,7 +144,7 @@ Item {
     var location = root.preferences.location
     root.addressText = location
     var radiusKm = root.parseRadius(root.radiusText)
-    var started = root.feed.finder.findNearby(location, radiusKm)
+    var started = root.startNearby(location, radiusKm)
     if (started) root.preferences.rememberRadius(radiusKm)
     return started
   }

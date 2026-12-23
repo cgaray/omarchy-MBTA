@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import "Mbta.js" as Mbta
 
 // One station-picker result row (name search and nearby search share it).
 // Pure presentation: props in, pick/hover signals out.
@@ -32,11 +33,7 @@ Rectangle {
       width: parent.width - parent.spacing * 2
               - (distanceLabel.visible ? distanceLabel.width : 0)
               - addMark.width
-      text: root.station
-            ? root.station.name + (root.station.municipality !== ""
-                && root.station.municipality !== root.station.name
-                ? "  ·  " + root.station.municipality : "")
-            : ""
+      text: Mbta.stationLabel(root.station, "  ·  ")
       textFormat: Text.PlainText
       elide: Text.ElideRight
       color: Commons.Color.foreground
@@ -75,9 +72,7 @@ Rectangle {
     onClicked: root.pick(root.at)
 
     Accessible.role: Accessible.Button
-    Accessible.name: (root.station ? root.station.name
-        + (root.station.municipality !== "" && root.station.municipality !== root.station.name
-          ? ", " + root.station.municipality : "") : "")
+    Accessible.name: Mbta.stationLabel(root.station, ", ")
       + (distanceText !== "" ? ", " + distanceText : "")
       + (picked ? ", added" : "")
     Accessible.onPressAction: root.pick(root.at)

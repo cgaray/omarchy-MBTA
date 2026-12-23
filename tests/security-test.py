@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import importlib.machinery
 import importlib.util
+import json
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -90,6 +92,14 @@ def main():
             state = pathlib.Path(directory) / "omarchy-mbta-api-rate.json"
             require(state.stat().st_mode & 0o077 == 0,
                     "MBTA rate state must remain private")
+            ahead = time.time() + 7200
+            for damaged in ({"timestamps": [ahead] * 12}, {"blockedUntil": ahead}, []):
+                state.write_text(json.dumps(damaged), encoding="ascii")
+                require(fetch_module.reserve_mbta_request(20),
+                        f"a corrected clock or damaged state must not block requests: {damaged}")
+            fetch_module.block_mbta_requests({"x-ratelimit-reset": str(time.time() + 30)})
+            require(not fetch_module.reserve_mbta_request(20),
+                    "a current rate-limit block must still hold")
         finally:
             if previous_runtime is None:
                 os.environ.pop("XDG_RUNTIME_DIR", None)

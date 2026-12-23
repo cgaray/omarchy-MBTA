@@ -57,6 +57,16 @@ Panel {
     return fallback
   }
 
+  // Two sides of one street share a name; the stop number says which is which.
+  function chipLabel(id) {
+    var stops = root.board ? root.board.stops : []
+    var name = id
+    for (var i = 0; i < stops.length; i++) if (stops[i].id === id) name = stops[i].name
+    for (var s = 0; s < stops.length; s++)
+      if (stops[s].id !== id && stops[s].name === name) return name + " · stop " + id
+    return root.stationName(id, name)
+  }
+
   PanelSession {
     id: panelSession
     feed: root.feed
@@ -572,12 +582,7 @@ Panel {
                     panelSession.moveResultSelection(-1)
                     event.accepted = true
                   } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                    // Enter searches first; once results exist it picks the
-                    // highlighted row instead of re-running the search.
-                    if (panelSession.activeResultCount() > 0 && root.resultIndex >= 0)
-                      panelSession.pickResult(root.resultIndex)
-                    else
-                      panelSession.triggerNearbySearch()
+                    panelSession.submitNearby()
                     event.accepted = true
                   }
                 }
@@ -711,13 +716,7 @@ Panel {
             Rectangle {
               id: chip
               required property string modelData
-              property string chipName: {
-                if (!root.board) return modelData
-                for (var i = 0; i < root.board.stops.length; i++)
-                  if (root.board.stops[i].id === modelData)
-                    return root.stationName(modelData, root.board.stops[i].name)
-                return root.stationName(modelData, modelData)
-              }
+              property string chipName: root.chipLabel(modelData)
 
               height: Style.space(26)
               width: chipNameLabel.implicitWidth + removeMark.width + Style.space(24)

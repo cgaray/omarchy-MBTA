@@ -20,8 +20,10 @@ function create(configuration) {
   }
 
   function expired(entry, currentPolicy, nowMs) {
-    return currentPolicy.ttlMs !== null
-      && Number(nowMs) >= entry.storedAtMs + currentPolicy.ttlMs
+    if (currentPolicy.ttlMs === null) return false
+    var age = Number(nowMs) - entry.storedAtMs
+    // A negative age means the clock was set back; the entry's age is unknown.
+    return age < 0 || age >= currentPolicy.ttlMs
   }
 
   function removeExpired(values, currentPolicy, nowMs) {

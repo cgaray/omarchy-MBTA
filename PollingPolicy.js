@@ -50,7 +50,7 @@ function reconcile(state, nowMs, demands) {
     if (!job || job.revision !== revision || job.mode !== demand.mode) {
       if (job && job.token) effects.push({ type: "cancel", jobId: jobId, token: job.token })
       job = { revision: revision, mode: demand.mode, token: "", satisfied: false,
-        nextDueMs: null, retryAtMs: null, forcePending: false,
+        nextDueMs: null, retryAtMs: null, plannedAtMs: null, forcePending: false,
         everyMs: Math.max(1, Number(demand.everyMs) || 1), lastCompletedAtMs: null }
       current.jobs[jobId] = job
     }
@@ -67,6 +67,14 @@ function reconcile(state, nowMs, demands) {
       }
       job.nextDueMs = null
       continue
+    }
+
+    // Due times assume the clock only moves forward. If it was set back since
+    // they were planned, they could be hours away: start over from now.
+    if (job.plannedAtMs !== null && now < job.plannedAtMs - 1000) {
+      if (job.nextDueMs !== null) job.nextDueMs = now
+      if (job.retryAtMs !== null) job.retryAtMs = now
+      job.plannedAtMs = null
     }
 
     var due = job.mode === "once" ? !job.satisfied : job.nextDueMs === null || now >= job.nextDueMs
@@ -97,6 +105,7 @@ function complete(state, nowMs, result) {
   }
   if (!found) return { state: current, effects: [], nextWakeMs: null }
   found.token = ""
+  found.plannedAtMs = Number(nowMs)
   if (outcome.disposition === "retry") {
     found.retryAtMs = Number(outcome.retryAtMs)
   } else if (found.mode === "once") {
@@ -116,6 +125,7 @@ function force(state, nowMs, jobId) {
     if (job.token) job.forcePending = true
     else {
       job.satisfied = false
+      job.plannedAtMs = Number(nowMs)
       job.retryAtMs = Number(nowMs)
       job.nextDueMs = Number(nowMs)
     }
