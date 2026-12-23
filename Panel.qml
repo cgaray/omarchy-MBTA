@@ -20,15 +20,15 @@ Panel {
 
   // Data feed lives on the always-mounted bar widget; this panel only renders it.
   readonly property var feed: hostWidget || null
-  readonly property var board: feed && feed.board ? feed.board : null
-  readonly property var placedAlerts: feed ? feed.placedAlerts : null
-  readonly property real nowMs: feed ? feed.nowMs : 0
-  readonly property bool loading: feed ? feed.loading : false
-  readonly property string errorText: feed ? feed.errorText : ""
+  readonly property var board: feed ? feed.arrivals.board : null
+  readonly property var placedAlerts: feed ? feed.arrivals.placedAlerts : null
+  readonly property real nowMs: feed ? feed.arrivals.nowMs : 0
+  readonly property bool loading: feed ? feed.arrivals.loading : false
+  readonly property string errorText: feed ? feed.arrivals.errorText : ""
   readonly property bool scheduledMode: board ? !board.realtime : false
-  readonly property var configuredStopIds: feed && feed.configuredStopIds ? feed.configuredStopIds : []
-  readonly property string activeLineKey: feed ? feed.activeLineKey : ""
-  readonly property bool lineVisible: feed ? feed.lineVisible : false
+  readonly property var configuredStopIds: feed ? feed.mbtaSettings.configuredStopIds : []
+  readonly property string activeLineKey: feed ? feed.line.activeLineKey : ""
+  readonly property bool lineVisible: feed ? feed.line.lineVisible : false
   readonly property var activity: PanelActivity.derive({
     loaded: true,
     opened: root.opened,
@@ -76,7 +76,7 @@ Panel {
 
   function open() {
     root.controller.show()
-    if (feed) feed.refreshIfStale()
+    if (feed) feed.arrivals.refreshIfStale()
   }
 
   function close() {
@@ -96,8 +96,8 @@ Panel {
   }
 
   function updatedLabel() {
-    if (!feed || feed.lastUpdated.getTime() <= 0) return ""
-    return Qt.formatDateTime(feed.lastUpdated, "HH:mm")
+    if (!feed || feed.arrivals.lastUpdated.getTime() <= 0) return ""
+    return Qt.formatDateTime(feed.arrivals.lastUpdated, "HH:mm")
   }
 
   KeyboardPanel {
@@ -221,7 +221,7 @@ Panel {
             quiet: true
             fontSize: Style.font.title
             foreground: root.loading ? root.dimColor : root.textColor
-            onClicked: if (root.feed) root.feed.refreshNow()
+            onClicked: if (root.feed) root.feed.arrivals.refreshNow()
 
             RotationAnimation on glyphRotation {
               running: root.loading
@@ -324,8 +324,8 @@ Panel {
                           ? root.placedAlerts.groups[modelData.stopId + "|" + modelData.key] : []
                         foreground: root.textColor
                         selected: root.lineVisible && root.activeLineKey === modelData.key
-                          && root.feed.activeLineStopId === modelData.stopId
-                        onActivated: if (root.feed) root.feed.toggleLine(modelData)
+                          && root.feed.line.activeLineStopId === modelData.stopId
+                        onActivated: if (root.feed) root.feed.line.toggleLine(modelData)
                       }
                     }
 
@@ -398,15 +398,15 @@ Panel {
 
             RouteBadge {
               anchors.verticalCenter: parent.verticalCenter
-              badgeLabel: root.feed && root.feed.activeLineBadge ? root.feed.activeLineBadge.label : ""
-              badgeColorHex: root.feed && root.feed.activeLineBadge ? root.feed.activeLineBadge.color : "7C878E"
-              badgeTextHex: root.feed && root.feed.activeLineBadge ? root.feed.activeLineBadge.textColor : "FFFFFF"
+              badgeLabel: root.feed && root.feed.line.activeLineBadge ? root.feed.line.activeLineBadge.label : ""
+              badgeColorHex: root.feed && root.feed.line.activeLineBadge ? root.feed.line.activeLineBadge.color : "7C878E"
+              badgeTextHex: root.feed && root.feed.line.activeLineBadge ? root.feed.line.activeLineBadge.textColor : "FFFFFF"
             }
 
             Text {
               anchors.verticalCenter: parent.verticalCenter
               width: Math.max(0, parent.width - x - pinLineButton.width - closeLineButton.width - parent.spacing * 2)
-              text: root.feed ? root.feed.activeLineHeadsign : ""
+              text: root.feed ? root.feed.line.activeLineHeadsign : ""
               textFormat: Text.PlainText
               color: root.textColor
               font.family: Style.font.family
@@ -420,8 +420,8 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
               // activeLineKey is cleared briefly during close transitions;
               // without this guard both keys compare "" === "" and flash Pinned.
-              readonly property bool pinned: !!root.feed && root.feed.activeLineKey !== ""
-                && root.feed.pinnedLineKey === root.feed.activeLinePinKey
+              readonly property bool pinned: !!root.feed && root.feed.line.activeLineKey !== ""
+                && root.feed.mbtaSettings.pinnedLineKey === root.feed.line.activeLinePinKey
               text: pinned ? "Pinned" : "Pin to bar"
               accessibleName: pinned ? "Unpin this departure row from the bar" : "Pin this departure row to the bar"
               active: pinned
@@ -436,27 +436,27 @@ Panel {
               accessibleName: boardLayout.sideBySide ? "Close line details" : "Back to departures"
               quiet: true
               foreground: root.textColor
-              onClicked: if (root.feed) root.feed.closeLine()
+              onClicked: if (root.feed) root.feed.line.closeLine()
             }
           }
 
           AlertList {
             id: lineNotices
             width: parent.width
-            alerts: root.feed ? root.feed.lineAlerts : []
+            alerts: root.feed ? root.feed.line.lineAlerts : []
             foreground: root.textColor
           }
 
           StripMap {
             width: parent.width
-            routeLabel: root.feed && root.feed.activeLineBadge ? root.feed.activeLineBadge.label : ""
-            routeColorHex: root.feed && root.feed.activeLineBadge ? root.feed.activeLineBadge.color : "7C878E"
-            headsign: root.feed ? root.feed.activeLineHeadsign : ""
-            selectedStopId: root.feed ? root.feed.activeLineStopId : ""
-            stops: root.feed ? root.feed.lineStops : []
-            vehicles: root.feed ? root.feed.lineVehicles : []
-            loading: root.feed ? root.feed.lineLoading : false
-            errorText: root.feed ? root.feed.lineError : ""
+            routeLabel: root.feed && root.feed.line.activeLineBadge ? root.feed.line.activeLineBadge.label : ""
+            routeColorHex: root.feed && root.feed.line.activeLineBadge ? root.feed.line.activeLineBadge.color : "7C878E"
+            headsign: root.feed ? root.feed.line.activeLineHeadsign : ""
+            selectedStopId: root.feed ? root.feed.line.activeLineStopId : ""
+            stops: root.feed ? root.feed.line.lineStops : []
+            vehicles: root.feed ? root.feed.line.lineVehicles : []
+            loading: root.feed ? root.feed.line.lineLoading : false
+            errorText: root.feed ? root.feed.line.lineError : ""
             foreground: root.textColor
             // Notices take room from the map instead of growing the panel.
             maxViewportHeight: Math.max(Style.space(220), Style.space(420)

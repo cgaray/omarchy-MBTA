@@ -73,6 +73,28 @@ for (const file of qmlFiles) {
   }
 }
 
+// The panel reads BarWidget through `feed`. QML turns a misspelled member into
+// a silent undefined, so check each one against the module that declares it.
+const FEED_SEAMS = {
+  mbtaSettings: "MbtaSettings.qml",
+  arrivals: "ArrivalFeed.qml",
+  line: "RouteExplorer.qml",
+  finder: "StationFinder.qml"
+}
+for (const file of ["Panel.qml", "PanelSession.qml"]) {
+  const source = fs.readFileSync(path.join(REPO, file), "utf8").replace(/\/\/[^\n]*/g, "")
+  for (const [, seam, member] of source.matchAll(/\bfeed\.(\w+)(?:\.(\w+))?/g)) {
+    const owner = FEED_SEAMS[seam]
+    if (!owner) {
+      failures++
+      console.log(`FAIL  ${file}: feed.${seam} is not a panel-facing module`)
+    } else if (member && !declaredNames(fs.readFileSync(path.join(REPO, owner), "utf8")).has(member)) {
+      failures++
+      console.log(`FAIL  ${file}: feed.${seam}.${member} is not declared in ${owner}`)
+    }
+  }
+}
+
 if (failures === 0) {
   console.log(`qml refs ok (${qmlFiles.length} files: ${qmlFiles.join(", ")})`)
 } else {
