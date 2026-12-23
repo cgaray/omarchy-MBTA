@@ -100,6 +100,9 @@ done
   || fail "BarWidget must not retain route processes or timers"
 ! grep -qE 'property (var|string|bool|int) (previewRouteCache|lineGeneration|exactTripStopsCache|activeLineTripId):' BarWidget.qml \
   || fail "BarWidget must not retain route cache or selected-trip implementation"
+grep -qF 'root.activeLineStopOrderTripId = String(group.stopOrderTripId || group.tripId || "")' RouteExplorer.qml \
+  && grep -qF 'var tripId = root.activeLineStopOrderTripId' RouteExplorer.qml \
+  || fail "RouteExplorer must load stops from the group's stop-order trip"
 grep -qF 'RouteExplorer {' BarWidget.qml || fail "BarWidget must host RouteExplorer"
 ok "coordinator, polling policy, and workflows have isolated ownership"
 

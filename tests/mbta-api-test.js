@@ -44,6 +44,32 @@ var railStops = Api.accept(exactA, JSON.stringify({
 }))
 assert.deepStrictEqual(railStops, [{ id: "place-dwnxg", name: "Downtown Crossing" }])
 
+// Added trips list no stops of their own. One request also brings the route
+// pattern's representative trip, still cached under the added trip's id.
+assert.ok(exactA.url.indexOf("route_pattern") < 0)
+var added = Api.exactTripStops("ADDED-1585189611", 3)
+assert.strictEqual(added.cacheKey, "exact-trip-stops:ADDED-1585189611")
+assert.ok(added.url.indexOf("/trips/ADDED-1585189611?include=stops,route_pattern.representative_trip.stops&") > 0)
+function addedPayload(included) {
+  return JSON.stringify({ data: { id: "ADDED-1585189611", type: "trip", attributes: {}, relationships: {
+    route_pattern: { data: { id: "Green-D-855-1", type: "route_pattern" } }, stops: { data: [] }
+  } }, included: included })
+}
+var addedIncluded = [
+  { id: "Green-D-855-1", type: "route_pattern", relationships: {
+    representative_trip: { data: { id: "canonical-Green-D-C1-1", type: "trip" } } } },
+  { id: "canonical-Green-D-C1-1", type: "trip", relationships: {
+    stops: { data: [{ id: "70160", type: "stop" }, { id: "70504", type: "stop" }] } } },
+  { id: "70504", type: "stop", attributes: { name: "Union Square" },
+    relationships: { parent_station: { data: { id: "place-unsqu" } } } },
+  { id: "70160", type: "stop", attributes: { name: "Riverside" },
+    relationships: { parent_station: { data: { id: "place-river" } } } }
+]
+assert.deepStrictEqual(added.accept(addedPayload(addedIncluded)),
+  [{ id: "place-river", name: "Riverside" }, { id: "place-unsqu", name: "Union Square" }])
+// The live shape without the pattern include: empty stops, no included list.
+assert.throws(function() { added.accept(addedPayload(undefined)) })
+
 var vehicles = Api.vehicles("Red", 0, railStops, 3)
 assert.strictEqual(Api.accept(vehicles, JSON.stringify({ data: [{
   id: "v1", attributes: { current_status: "STOPPED_AT", label: "1" },
