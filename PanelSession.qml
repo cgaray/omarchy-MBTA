@@ -53,6 +53,7 @@ Item {
     root.stationResults = []
     root.resultIndex = -1
     searchDebounce.stop()
+    root.declineSharing()
   }
 
   function requestPickerFocus() {
@@ -144,6 +145,17 @@ Item {
     var started = root.startNearby(address, radiusKm)
     if (started && root.preferences) root.preferences.rememberNearby(address, radiusKm)
     return started
+  }
+
+  // Agreeing covers later searches too, and runs the one that was waiting.
+  function allowSharing() {
+    if (!root.feed || !root.preferences) return false
+    root.preferences.allowSharing()
+    return root.triggerNearbySearch()
+  }
+
+  function declineSharing() {
+    if (root.feed) root.feed.finder.consentPending = false
   }
 
   function useSavedLocation() {

@@ -110,6 +110,13 @@ grep -qF 'RouteExplorer {' BarWidget.qml || fail "BarWidget must host RouteExplo
   || fail "polling must pause while the session is locked"
 ! grep -qF 'refreshNow' PanelSession.qml \
   || fail "PanelSession must not refetch: ArrivalFeed already reacts to stop changes"
+grep -qF 'property bool sharingAllowed: false' StationFinder.qml \
+  && grep -qF 'if (root.consentPending) return false' StationFinder.qml \
+  && grep -qF 'root.nearbyLoading || !root.sharingAllowed' StationFinder.qml \
+  && grep -qF 'sharingAllowed: settingsAdapter.shareLocation' BarWidget.qml \
+  && grep -qF 'value("shareLocation", false) === true' MbtaSettings.qml \
+  && [ "$(jq -r .barWidget.defaults.shareLocation manifest.json)" = false ] \
+  || fail "nearby search must not send a location before the user allows it"
 ok "coordinator, polling policy, and workflows have isolated ownership"
 
 # ---- Panel shape contract ----

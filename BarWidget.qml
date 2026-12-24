@@ -34,6 +34,7 @@ BarWidget {
     id: stationFinder
     requests: requests
     api: root.api
+    sharingAllowed: settingsAdapter.shareLocation
   }
 
   // MbtaSettings owns all interpretation and mutations; this adapter only
