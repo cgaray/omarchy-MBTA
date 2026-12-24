@@ -7,7 +7,7 @@ import "PanelActivity.js" as PanelActivity
 
 Panel {
   id: root
-  moduleName: "io.github.cgaray.mbta"
+  moduleName: "io.github.cgaray.omarchy-mbta"
   manageIpc: false
 
   property var anchorItem: null
