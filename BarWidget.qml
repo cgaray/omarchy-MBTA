@@ -11,7 +11,7 @@ import "MbtaApi.js" as MbtaApi
 // departure-board panel, which also hosts the station picker.
 BarWidget {
   id: root
-  moduleName: "io.github.cgaray.mbta"
+  moduleName: "io.github.cgaray.omarchy-mbta"
 
   // ---- Panel-facing surface. The panel reads each concern from the module
   // that owns it; new panel needs belong there, not as members here.

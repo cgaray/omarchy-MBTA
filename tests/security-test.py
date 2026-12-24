@@ -140,7 +140,7 @@ def main():
         result = run([str(ROOT / "dev-sync.sh")], env=env)
         require(result.returncode == 0, "sync into a private plugin root should succeed")
 
-        destination = plugins / "io.github.cgaray.mbta"
+        destination = plugins / "io.github.cgaray.omarchy-mbta"
         shutil.rmtree(destination)
         outside = home / "outside"
         outside.mkdir()

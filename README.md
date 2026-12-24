@@ -16,8 +16,30 @@ omarchy plugin add https://github.com/cgaray/omarchy-MBTA.git --enable
 Update to the latest version with:
 
 ```sh
-omarchy plugin update io.github.cgaray.mbta
+omarchy plugin update io.github.cgaray.omarchy-mbta
 ```
+
+### Moving from 1.3.1 or earlier
+
+Version 1.4.0 changed the plugin's ID from `io.github.cgaray.mbta` to
+`io.github.cgaray.omarchy-mbta`. Omarchy keeps a widget's settings and bar
+position under its ID, so an older install drops off the bar after updating.
+These commands move it over with everything intact:
+
+```sh
+omarchy plugin update io.github.cgaray.mbta
+mv ~/.config/omarchy/plugins/io.github.cgaray.mbta \
+   ~/.config/omarchy/plugins/io.github.cgaray.omarchy-mbta
+sed -i.bak --follow-symlinks \
+  's/"io\.github\.cgaray\.mbta"/"io.github.cgaray.omarchy-mbta"/g' \
+  ~/.config/omarchy/shell.json
+omarchy-restart-shell
+```
+
+The previous settings stay in `shell.json.bak`, beside the real file if yours is a
+link into your dotfiles. Delete that copy once the widget is back, since it
+includes your saved address. Any keybinding that calls
+`omarchy-shell io.github.cgaray.mbta` needs the new ID too.
 
 ## Usage
 
@@ -57,7 +79,7 @@ and `↑`/`↓`+`Enter` select results in the name picker.
 Everything lives in the widget's settings entry:
 
 ```sh
-omarchy bar move io.github.cgaray.mbta --section right
+omarchy bar move io.github.cgaray.omarchy-mbta --section right
 ```
 
 | Setting | Default | What it does |
@@ -87,10 +109,10 @@ The plugin uses anonymous MBTA access and does not store API credentials.
 ## IPC
 
 ```sh
-omarchy-shell io.github.cgaray.mbta toggle     # open/close the panel
-omarchy-shell io.github.cgaray.mbta refresh    # force a fetch
-omarchy-shell io.github.cgaray.mbta status     # JSON summary of the board
-omarchy-shell shell summon io.github.cgaray.mbta '{}'
+omarchy-shell io.github.cgaray.omarchy-mbta toggle     # open/close the panel
+omarchy-shell io.github.cgaray.omarchy-mbta refresh    # force a fetch
+omarchy-shell io.github.cgaray.omarchy-mbta status     # JSON summary of the board
+omarchy-shell shell summon io.github.cgaray.omarchy-mbta '{}'
 ```
 
 ## Data sources
@@ -129,7 +151,7 @@ and time limits.
 The repo is the plugin; sync it into place after edits:
 
 ```sh
-./dev-sync.sh          # rsync into ~/.config/omarchy/plugins/io.github.cgaray.mbta
+./dev-sync.sh          # rsync into ~/.config/omarchy/plugins/io.github.cgaray.omarchy-mbta
 omarchy-restart-shell  # cold reload, if the automatic plugin reload is not enough
 journalctl --user -t omarchy-shell   # plugin QML errors land here
 ./tests/run.sh         # node tests + contract checks + qmllint
@@ -139,7 +161,7 @@ omarchy plugin validate .   # Omarchy's own manifest checks
 ## Remove
 
 ```sh
-omarchy plugin remove io.github.cgaray.mbta
+omarchy plugin remove io.github.cgaray.omarchy-mbta
 ```
 
 Removing the plugin may leave its widget settings in Omarchy's `shell.json`.
