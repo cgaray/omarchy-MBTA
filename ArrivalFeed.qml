@@ -17,6 +17,9 @@ Item {
   property int perGroupCap: 3
   property bool scheduleFallback: true
   property string pinnedLineKey: ""
+  // True while the screen is locked: nothing polls, and the feed catches up the
+  // moment it clears.
+  property bool paused: false
   // Injected by the host so all workflows share one descriptor seam; the
   // default keeps the component usable standalone.
   property var api: MbtaApi.create(Mbta)
@@ -67,7 +70,7 @@ Item {
       jobId: "arrivals",
       revision: root.stopsRevision,
       mode: "interval",
-      enabled: root.configuredStopIds.length > 0,
+      enabled: root.configuredStopIds.length > 0 && !root.paused,
       ready: true,
       everyMs: root.refreshSec * 1000
     }
@@ -173,6 +176,10 @@ Item {
     root.rebuildBoard()
     root.reconcilePolling()
   }
+  onPausedChanged: {
+    if (!root.paused) root.nowMs = Date.now()
+    root.reconcilePolling()
+  }
   onPerGroupCapChanged: root.rebuildBoard()
   onRefreshSecChanged: root.reconcilePolling()
   onNowMsChanged: {
@@ -182,7 +189,7 @@ Item {
 
   Timer {
     interval: 5000
-    running: true
+    running: !root.paused
     repeat: true
     onTriggered: root.nowMs = Date.now()
   }

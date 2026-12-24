@@ -631,12 +631,17 @@ function collectRows(payload, nowMs, realtime) {
 }
 
 // Boards read cleanest without special-casing departures that are at the
-// platform: everything counts down 2m → 1m and leaves.
+// platform: everything counts down 2m → 1m and leaves. Past 90 minutes the
+// label switches to hours ("1h45"), and from ten hours to whole hours, so it
+// never outgrows the board's four-character time column.
 function countdownLabel(diffMs) {
   var minutes = Math.ceil(diffMs / 60000)
   if (minutes < 1) minutes = 1
-  if (minutes > 90) return ""
-  return minutes + "m"
+  if (minutes <= 90) return minutes + "m"
+  var hours = Math.floor(minutes / 60)
+  if (hours >= 10) return hours + "h"
+  var rest = minutes % 60
+  return hours + "h" + (rest < 10 ? "0" : "") + rest
 }
 
 function groupKey(row) {

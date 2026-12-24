@@ -15,6 +15,8 @@ Item {
   property var board: null
   property var boardAlerts: []
   property string activityMode: "hidden"
+  // True while the screen is locked, when nobody can see a line left open.
+  property bool paused: false
   // Injected by the host so all workflows share one descriptor seam.
   property var api: MbtaApi.create(Mbta)
 
@@ -120,7 +122,7 @@ Item {
 
   function lineDemands() {
     var lineEnabled = (root.activityMode === "line" || root.activityMode === "split-line")
-      && root.lineVisible
+      && root.lineVisible && !root.paused
     return [
       { jobId: "line-stops", revision: root.activeLineTripId + "|" + root.lineAttemptRevision, mode: "once",
         enabled: lineEnabled && root.activeLineTripId !== "", ready: root.lineStops.length === 0 },
@@ -236,6 +238,8 @@ Item {
     root.lineWasActive = lineActive
     root.reconcileLinePolling()
   }
+
+  onPausedChanged: root.reconcileLinePolling()
 
   Component.onDestruction: {
     root.requests.cancelOwner(lineStopsOwner)

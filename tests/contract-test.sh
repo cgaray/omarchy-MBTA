@@ -104,6 +104,12 @@ grep -qF 'root.activeLineStopOrderTripId = String(group.stopOrderTripId || group
   && grep -qF 'var tripId = root.activeLineStopOrderTripId' RouteExplorer.qml \
   || fail "RouteExplorer must load stops from the group's stop-order trip"
 grep -qF 'RouteExplorer {' BarWidget.qml || fail "BarWidget must host RouteExplorer"
+[ "$(grep -cF 'paused: root.sessionLocked' BarWidget.qml)" = 2 ] \
+  && grep -qF '.length > 0 && !root.paused' ArrivalFeed.qml \
+  && grep -qF 'root.lineVisible && !root.paused' RouteExplorer.qml \
+  || fail "polling must pause while the session is locked"
+! grep -qF 'refreshNow' PanelSession.qml \
+  || fail "PanelSession must not refetch: ArrivalFeed already reacts to stop changes"
 ok "coordinator, polling policy, and workflows have isolated ownership"
 
 # ---- Panel shape contract ----

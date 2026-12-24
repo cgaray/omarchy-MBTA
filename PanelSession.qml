@@ -20,6 +20,13 @@ Item {
   // The address and radius the visible nearby results answer.
   property string searchedFor: ""
   readonly property bool stationsReady: !!root.feed && root.feed.finder.stationsCache !== null
+  // Why the name search shows no rows. "No match" needs a list to have searched.
+  readonly property string stationMessage: {
+    if (root.stationQuery.trim() === "" || root.stationResults.length > 0) return ""
+    if (root.stationsReady) return "No stations match"
+    return root.feed && root.feed.finder.stationsError !== ""
+      ? root.feed.finder.stationsError : "Loading stations…"
+  }
 
   signal focusIntent(string target)
 
@@ -158,14 +165,14 @@ Item {
     if (!root.feed || !root.preferences || at < 0 || at >= root.activeResultCount()) return
     var stationId = root.pickerMode === "name"
       ? root.stationResults[at].id : root.feed.finder.nearbyResults[at].id
-    if (root.preferences.toggleStop(stationId))
-      Qt.callLater(root.feed.arrivals.refreshNow)
+    root.toggleStop(stationId)
     if (root.pickerMode === "name") searchDebounce.restart()
   }
 
+  // ArrivalFeed refetches when the stop list changes; asking again here would
+  // fetch everything twice.
   function toggleStop(stationId) {
-    if (!root.preferences || !root.preferences.toggleStop(stationId)) return
-    if (root.feed) Qt.callLater(root.feed.arrivals.refreshNow)
+    if (root.preferences) root.preferences.toggleStop(stationId)
   }
 
   function togglePinnedLine() {
