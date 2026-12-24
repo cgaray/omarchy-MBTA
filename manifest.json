@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.cgaray.mbta",
   "name": "MBTA",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "author": "Christopher Garay",
   "license": "MIT",
   "description": "Live MBTA arrival times for your stations in the Omarchy bar — subway, Silver Line, bus, commuter rail, and ferry countdowns with a departure-board panel and station picker (search by name or scan around any address).",
@@ -33,6 +33,7 @@
       "scheduleFallback": true,
       "pickerMode": "name",
       "lastAddress": "",
+      "shareLocation": false,
       "lastRadiusKm": 1
     },
     "schema": [
@@ -90,6 +91,13 @@
         "label": "Your location",
         "defaultValue": "",
         "description": "Your saved address, place, or coordinates for finding nearby stations."
+      },
+      {
+        "key": "shareLocation",
+        "type": "boolean",
+        "label": "Allow sharing locations you search near",
+        "defaultValue": false,
+        "description": "Nearby search sends addresses to OpenStreetMap and coordinates to the MBTA. The panel asks before the first search; turn this off to be asked again."
       },
       {
         "key": "lastRadiusKm",

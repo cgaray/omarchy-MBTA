@@ -21,6 +21,10 @@ Item {
 
   // ---- Nearby-station state. Nearby searches always use coordinates or an
   // address supplied by the user.
+  // Nothing the user typed leaves this computer until they allow it. The check
+  // sits here, beside the requests, so no caller can skip it.
+  property bool sharingAllowed: false
+  property bool consentPending: false
   property var lastOrigin: null
   property var nearbyResults: []
   property bool nearbyLoading: false
@@ -70,11 +74,13 @@ Item {
     root.nearbyError = ""
     root.geocodeCandidates = []
     var coords = Mbta.parseLatLon(addressText)
+    var query = String(addressText || "").slice(0, 200).replace(/^\s+|\s+$/g, "")
+    root.consentPending = query !== "" && !root.sharingAllowed
+    if (root.consentPending) return false
     if (coords) {
       root.fetchNearby(coords.latitude, coords.longitude, radiusKm, "coordinates")
       return true
     }
-    var query = String(addressText || "").slice(0, 200).replace(/^\s+|\s+$/g, "")
     if (query === "") {
       root.nearbyError = "Enter your location"
       return false
@@ -117,7 +123,7 @@ Item {
   }
 
   function fetchNearby(latitude, longitude, radiusKm, sourceLabel) {
-    if (root.nearbyLoading) return
+    if (root.nearbyLoading || !root.sharingAllowed) return
     root.lastOrigin = {
       latitude: latitude,
       longitude: longitude,

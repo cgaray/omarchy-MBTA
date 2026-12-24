@@ -41,7 +41,8 @@ omarchy plugin update io.github.cgaray.mbta
   - *Near address* — type your address, place, or raw `lat,lon`, set a radius in
     km, and hit **Find**. When several places match the name, candidates are
     listed so you can pick the right one. The location is saved for future
-    sessions; **⌖ Saved** reuses it without retyping.
+    sessions; **⌖ Saved** reuses it without retyping. The first search asks
+    before anything is sent.
 - Selected stations persist in shell.json (per-widget settings) and survive
   restarts.
 
@@ -67,6 +68,7 @@ omarchy bar move io.github.cgaray.mbta --section right
 | `scheduleFallback` | true | Show scheduled times when predictions are empty |
 | `pinnedLine` | empty | Internal station/line selection set by the panel's Pin control |
 | `lastAddress` | empty | Your saved address, place, or coordinates for nearby stations |
+| `shareLocation` | false | Whether nearby search may send your location out (the panel asks) |
 
 The plugin uses anonymous MBTA access and does not store API credentials.
 
@@ -74,9 +76,13 @@ The plugin uses anonymous MBTA access and does not store API credentials.
 > coordinates you searched near is kept as plain text (`lastAddress`) in
 > Omarchy's `shell.json`. If you publish or sync your dotfiles, delete
 > that value first.
-> Addresses and place names you search for are also sent to OpenStreetMap's
-> Nominatim service to be turned into coordinates, and the coordinates are sent
-> to the MBTA to find nearby stops.
+>
+> **Nearby search shares your location, with your permission.** Addresses and
+> place names go to OpenStreetMap's Nominatim service to be turned into
+> coordinates, and the coordinates go to the MBTA to find nearby stops. The
+> panel asks before the first search and sends nothing until you choose
+> **Allow**, which covers later searches too. Set `shareLocation` to false to be
+> asked again.
 
 ## IPC
 

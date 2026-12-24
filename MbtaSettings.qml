@@ -20,6 +20,9 @@ Item {
   readonly property string pickerMode: normalizePickerMode(value("pickerMode", "name"))
   // Keep the existing storage key so released installations retain their value.
   readonly property string location: String(value("lastAddress", "") || "").slice(0, 200)
+  // Permission to send a searched location off this computer. Only an explicit
+  // true counts: anything else means the user has not agreed.
+  readonly property bool shareLocation: value("shareLocation", false) === true
   readonly property real lastRadiusKm: normalizeRadius(value("lastRadiusKm", 1))
 
   function value(name, fallback) {
@@ -53,6 +56,7 @@ Item {
     case "pinnedLine": return String(raw || "").slice(0, 300)
     case "pickerMode": return root.normalizePickerMode(raw)
     case "lastAddress": return String(raw || "").slice(0, 200)
+    case "shareLocation": return raw === true
     case "lastRadiusKm": return root.normalizeRadius(raw)
     default: return raw
     }
@@ -100,6 +104,10 @@ Item {
 
   function setPickerMode(mode) {
     root.update({ pickerMode: mode })
+  }
+
+  function allowSharing() {
+    root.update({ shareLocation: true })
   }
 
   function rememberNearby(address, radiusKm) {

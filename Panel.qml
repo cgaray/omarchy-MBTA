@@ -43,6 +43,7 @@ Panel {
   readonly property string stationQuery: panelSession.stationQuery
   readonly property var stationResults: panelSession.stationResults
   readonly property int resultIndex: panelSession.resultIndex
+  readonly property bool askingToShare: !!root.feed && root.feed.finder.consentPending
 
   // Panel text sits on the themed popup, so it takes the theme's foreground.
   // barForeground follows the wallpaper when the bar is transparent.
@@ -116,9 +117,11 @@ Panel {
     owner: root.barIdentity
     bar: root.bar
     open: root.opened
-    focusTarget: keyCatcher
+    focusTarget: root.askingToShare ? shareConfirm : keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(root.lineVisible && !root.managing ? 820 : 430))
-    contentHeight: panel.fittedContentHeight(content.implicitHeight)
+    // The confirmation covers the picker, so leave it room even when that is short.
+    contentHeight: panel.fittedContentHeight(root.askingToShare
+      ? Math.max(content.implicitHeight, Style.space(300)) : content.implicitHeight)
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -133,6 +136,29 @@ Panel {
         }
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
+    }
+
+    // Omarchy's own confirmation, shown before the first nearby search sends
+    // anything. It opens on "Not now", so a second Enter never means consent.
+    ConfirmDialog {
+      id: shareConfirm
+      anchors.fill: parent
+      z: 20
+      opened: root.askingToShare
+      message: "Allow nearby search to share your location? Addresses go to OpenStreetMap to find their coordinates, and coordinates go to the MBTA. Your last search is saved on this computer, unencrypted."
+      cancelText: "Not now"
+      confirmText: "Allow"
+      onOpenedChanged: {
+        selectedIndex = 0
+        if (opened) forceActiveFocus()
+        else if (root.managing) panelSession.requestPickerFocus()
+      }
+      Keys.onPressed: function(event) {
+        handleKey(event)
+        event.accepted = true
+      }
+      onCanceled: panelSession.declineSharing()
+      onConfirmed: panelSession.allowSharing()
     }
 
     Column {
