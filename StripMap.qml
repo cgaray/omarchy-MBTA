@@ -62,6 +62,7 @@ Item {
       spacing: Style.space(7)
 
       Text {
+        textFormat: Text.PlainText
         text: root.loading ? "Loading route…" : (root.vehicles.length + (root.vehicles.length === 1 ? " live vehicle" : " live vehicles"))
         color: Qt.alpha(root.foreground, 0.62)
         font.family: Style.font.family
@@ -69,6 +70,7 @@ Item {
       }
 
       Text {
+        textFormat: Text.PlainText
         visible: root.errorText !== "" && !root.blockingError
         width: Math.max(0, parent.width - x)
         text: root.errorText
@@ -95,6 +97,7 @@ Item {
 
         Text {
           id: errorLabel
+          textFormat: Text.PlainText
           visible: root.blockingError
           text: root.errorText
           color: Commons.Color.urgent
@@ -169,6 +172,7 @@ Item {
             border.color: "#FFFFFF"
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               text: "›"
               rotation: 90

@@ -180,6 +180,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
 
           Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: "T"
             color: "#FFFFFF"
@@ -198,6 +199,7 @@ Panel {
           spacing: Style.space(1)
 
           Text {
+            textFormat: Text.PlainText
             text: root.managing ? "Your stations" : "Departures"
             color: root.textColor
             font.family: Style.font.family
@@ -220,6 +222,7 @@ Panel {
             }
 
             Text {
+              textFormat: Text.PlainText
               width: parent.width - liveDot.width - parent.spacing
               text: {
                 if (root.errorText !== "") return root.errorText
@@ -366,6 +369,7 @@ Panel {
                     }
 
                     Text {
+                      textFormat: Text.PlainText
                       // A closed station's notice already says why it is empty.
                       visible: stopSection.modelData.groups.length === 0
                         && !(root.placedAlerts && root.placedAlerts.stops[stopSection.modelData.id])
@@ -380,6 +384,7 @@ Panel {
               }
 
               Text {
+                textFormat: Text.PlainText
                 visible: !!root.board && root.board.stops.every(function(s) { return s.groups.length === 0 })
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -765,6 +770,7 @@ Panel {
 
                 Text {
                   id: removeMark
+                  textFormat: Text.PlainText
                   text: "✕"
                   color: root.dimColor
                   font.family: Style.font.family
@@ -797,6 +803,7 @@ Panel {
 
             Text {
               id: emptyHint
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               text: "No stations yet — search above"
               color: Commons.Color.urgent

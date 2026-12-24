@@ -15,8 +15,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FETCH = ROOT / "bin" / "mbta-fetch"
 
 
-def run(command, env=None):
-    return subprocess.run(command, capture_output=True, check=False, timeout=10, env=env)
+def run(command, env=None, stdin=b""):
+    return subprocess.run(command, capture_output=True, check=False, timeout=10, env=env,
+                          input=stdin)
 
 
 def require(condition, message):
@@ -41,11 +42,25 @@ def main():
         "https://example.com/predictions",
     ]
     for url in rejected_urls:
-        result = run([str(FETCH), "1024", "1", url])
+        result = run([str(FETCH), "1024", "1"], stdin=url.encode() + b"\n")
         require(result.returncode == 2, f"unsafe URL was not rejected before I/O: {url}")
 
+    url = b"https://api-v3.mbta.com/predictions"
+    for line in (b"", url, url + b"?" + b"a" * 4096 + b"\n", b"\xff\n", b"https://[\n"):
+        result = run([str(FETCH), "1024", "1"], stdin=line)
+        require(result.returncode == 2 and not result.stderr,
+                f"a missing, unfinished, oversized or malformed URL must be rejected: {line[:40]}")
+    require(run([str(FETCH), "1024", "1", url.decode()]).returncode == 2,
+            "a URL on the command line must be refused")
+
+    with tempfile.TemporaryDirectory() as directory:
+        (pathlib.Path(directory) / "json.py").write_text("raise SystemExit(9)", encoding="ascii")
+        result = run([str(FETCH), "1024", "1"], stdin=b"https://example.com/\n",
+                     env=dict(os.environ, PYTHONPATH=directory))
+        require(result.returncode == 2, "PYTHONPATH must not reach the helper")
+
     for argv in (["abc", "1"], ["1024", "abc"]):
-        result = run([str(FETCH), *argv, "https://api-v3.mbta.com/predictions"])
+        result = run([str(FETCH), *argv], stdin=url + b"\n")
         require(result.returncode == 2,
                 f"non-numeric bounds must exit 2 without a traceback: {argv}")
 
@@ -92,6 +107,17 @@ def main():
             state = pathlib.Path(directory) / "omarchy-mbta-api-rate.json"
             require(state.stat().st_mode & 0o077 == 0,
                     "MBTA rate state must remain private")
+            other = pathlib.Path(directory) / "other"
+            other.write_text("keep", encoding="ascii")
+            other.chmod(0o600)
+            state.unlink()
+            for plant in (os.link, os.symlink):
+                plant(other, state)
+                require(not fetch_module.reserve_mbta_request(20)
+                        and other.read_text(encoding="ascii") == "keep",
+                        "a linked rate file must not overwrite its target")
+                state.unlink()
+            fetch_module.reserve_mbta_request(20)
             ahead = time.time() + 7200
             for damaged in ({"timestamps": [ahead] * 12}, {"blockedUntil": ahead}, []):
                 state.write_text(json.dumps(damaged), encoding="ascii")

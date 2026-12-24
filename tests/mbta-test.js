@@ -892,6 +892,49 @@ var cases = [
       ["ahead", "delay", "fyi"])
     line.routeId = ""
     assert.deepStrictEqual(Mbta.lineAlerts(routeWide, board, line), [])
+  }],
+
+  ["oversized names, labels and ids are cut before the views lay them out", function() {
+    var huge = new Array(100001).join("W")
+    assert.ok(Mbta.routeBadgeLabel({ id: "R", attributes: { short_name: huge } }).length <= 12)
+    assert.ok(Mbta.routeBadgeLabel({ id: huge }).length <= 12)
+    var names = Mbta.parentStationMap(Mbta.indexIncluded([
+      { type: "stop", id: "street", attributes: { name: huge } },
+      { type: "stop", id: "70078", attributes: { name: huge },
+        relationships: { parent_station: { data: { id: "place-dwnxg" } } } }]))
+    assert.strictEqual(names.street.length, 160)
+    assert.strictEqual(names["place-dwnxg"].length, 160)
+    var vehicles = Mbta.parseVehicles({ data: [{ id: huge,
+      attributes: { current_status: "STOPPED_AT", label: huge },
+      relationships: { stop: { data: { id: "s" } } } }] }, [{ id: "s", name: "S" }])
+    assert.ok(vehicles[0].label.length <= 24 && vehicles[0].id.length <= 80)
+    var stops = Mbta.parseLineStops({ data: { relationships: { stops: { data: [{ id: huge }] } } },
+      included: [{ type: "stop", id: huge, attributes: { name: "S" } }] })
+    assert.strictEqual(stops[0].id.length, 80)
+  }],
+
+  ["one response cannot flood the board with rows or alert entities", function() {
+    var now = Date.UTC(2026, 11, 24, 12)
+    var payload = { data: [], included: [] }
+    for (var i = 0; i < 200; i++) {
+      payload.data.push({ type: "prediction", id: "p" + i,
+        attributes: { departure_time: new Date(now + (i + 1) * 1000).toISOString(), direction_id: 0 },
+        relationships: { route: { data: { id: "R" } }, trip: { data: { id: "t" + i } },
+          stop: { data: { id: "place-dwnxg" } } } })
+      payload.included.push({ type: "trip", id: "t" + i, attributes: { headsign: "h" + i } })
+    }
+    var groups = Mbta.buildBoard(Mbta.collectRows(payload, now, true),
+      Mbta.indexIncluded(payload.included), ["place-dwnxg"], now, 3).stops[0].groups
+    assert.strictEqual(groups.length, 60)
+    assert.strictEqual(groups[0].headsign, "h0")
+    var alerts = []
+    for (var a = 0; a < 30; a++) {
+      var entities = []
+      for (var e = 0; e < 70; e++) entities.push({ route: "R", trip: "z" + e })
+      alerts.push(alertPayload("a" + a, "DELAY", entities))
+    }
+    var kept = Mbta.parseAlerts({ data: alerts }, { stopIds: ["place-dwnxg"] })
+    assert.strictEqual(kept.reduce(function(sum, alert) { return sum + alert.entities.length }, 0), 1000)
   }]
 ]
 

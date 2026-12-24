@@ -55,6 +55,7 @@ Rectangle {
 
     Text {
       id: addMark
+      textFormat: Text.PlainText
       text: root.picked ? "✓" : "+"
       color: root.picked ? Commons.Color.accent : Commons.Color.foreground
       font.family: Style.font.family

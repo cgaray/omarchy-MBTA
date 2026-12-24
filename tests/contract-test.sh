@@ -53,8 +53,12 @@ for f in MbtaApi.js BoundedRequest.qml RequestCoordinator.qml RequestCoordinator
          PollingPolicy.js PanelActivity.js SessionCache.js ArrivalFeed.qml RouteExplorer.qml; do
   [ -f "$f" ] || fail "arrival architecture component missing: $f"
 done
-grep -qF 'requestProcess.command = [root.helper, String(limits.bytes), String(limits.seconds), target]' BoundedRequest.qml \
+grep -qF 'requestProcess.command = [root.helper, String(limits.bytes), String(limits.seconds)]' BoundedRequest.qml \
   || fail "BoundedRequest must construct an array command from a closed policy"
+grep -qF 'write(root.pendingUrl + "\n")' BoundedRequest.qml \
+  || fail "the URL can hold an address: it must reach the helper on stdin, never in argv"
+[ "$(head -1 bin/mbta-fetch)" = '#!/usr/bin/python3 -I' ] \
+  || fail "the helper must ignore PYTHONPATH and user site-packages"
 grep -qF 'if (root.requestBusy) return false' BoundedRequest.qml \
   || fail "BoundedRequest must allow only one in-flight request"
 grep -qF 'function cancel()' BoundedRequest.qml \
@@ -138,6 +142,13 @@ for f in AlertList.qml AlertMark.qml PillButton.qml ArrivalRow.qml RouteBadge.qm
 done
 ok "delegates are presentation-only"
 
+# Text defaults to guessing the format, and rich text can load remote images.
+MISSING_FORMAT=$(awk '
+  /^ *Text \{$/ { match($0, /^ */); depth = RLENGTH; open = 1; found = 0; line = FNR; next }
+  open && /textFormat: Text\.PlainText/ { found = 1 }
+  open && /^ *\}$/ { match($0, /^ */); if (RLENGTH == depth) { if (!found) print FILENAME ":" line; open = 0 } }
+' *.qml)
+[ -z "$MISSING_FORMAT" ] || fail "every Text must set textFormat: Text.PlainText: $MISSING_FORMAT"
 grep -A8 'id: chipNameLabel' Panel.qml | grep -q 'textFormat: Text.PlainText' \
   || fail "configured station labels must render as plain text"
 grep -A3 'text: notice.modelData.header' AlertList.qml | grep -q 'textFormat: Text.PlainText' \

@@ -117,6 +117,7 @@ Item {
 
     Text {
       id: nextTime
+      textFormat: Text.PlainText
       width: Style.space(38)
       horizontalAlignment: Text.AlignRight
       text: root.primaryLabel
@@ -130,6 +131,7 @@ Item {
       model: root.compact ? 1 : 2
 
       Text {
+        textFormat: Text.PlainText
         required property int index
         readonly property var time: root.group && root.group.times ? root.group.times[index + 1] : null
         width: Style.space(36)
@@ -143,6 +145,7 @@ Item {
     }
 
     Text {
+      textFormat: Text.PlainText
       visible: !root.compact
       width: Style.space(32)
       anchors.baseline: nextTime.baseline
