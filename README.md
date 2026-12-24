@@ -111,12 +111,16 @@ rolling budget of 12 requests per minute, below the anonymous API limit of 20;
 throttled line details retry without sending additional requests.
 Address requests only occur after the corresponding user action.
 
-Selected stop IDs, the optional pinned line, picker mode, radius, and saved
-location are retained in Omarchy's widget settings. Removing the plugin may
-leave its widget settings in Omarchy's shell configuration; delete the
-widget's `lastAddress` and `pinnedLine` values there if you want them gone.
+The plugin writes in two places:
 
-Runtime dependencies: Python 3 and the standard library. Network responses are
+- Omarchy's widget settings keep your selected stop IDs, optional pinned line,
+  picker mode, radius, saved location, and sharing choice.
+- `omarchy-mbta-api-rate.json` in `$XDG_RUNTIME_DIR` holds recent request times
+  so the budget above is shared. It never contains stations or addresses, and
+  the system clears it when you log out.
+
+Runtime dependencies: the system Python 3 (`/usr/bin/python3`) and its standard
+library. Network responses are
 fetched through the bundled allowlisted adapter with endpoint-specific byte
 and time limits.
 
@@ -137,6 +141,10 @@ omarchy plugin validate .   # Omarchy's own manifest checks
 ```sh
 omarchy plugin remove io.github.cgaray.mbta
 ```
+
+Removing the plugin may leave its widget settings in Omarchy's `shell.json`.
+Delete the widget's `lastAddress` and `pinnedLine` values there if you want them
+gone. The request-time file disappears when you log out.
 
 ## License
 

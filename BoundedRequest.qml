@@ -13,6 +13,7 @@ Item {
   readonly property bool running: requestBusy
   property bool requestBusy: false
   property var activeToken: null
+  property string pendingUrl: ""
   property string collectedStdout: ""
   property bool canceled: false
 
@@ -42,7 +43,8 @@ Item {
     root.collectedStdout = ""
     root.canceled = false
     root.requestBusy = true
-    requestProcess.command = [root.helper, String(limits.bytes), String(limits.seconds), target]
+    requestProcess.command = [root.helper, String(limits.bytes), String(limits.seconds)]
+    root.pendingUrl = target
     requestProcess.running = true
     return true
   }
@@ -64,6 +66,7 @@ Item {
     var stdout = String(root.collectedStdout || output.text || "")
     var wasCanceled = root.canceled
     root.activeToken = null
+    root.pendingUrl = ""
     root.requestBusy = false
     root.canceled = false
 
@@ -79,6 +82,14 @@ Item {
     id: requestProcess
     running: false
     command: []
+    stdinEnabled: true
+
+    // The URL can hold the user's address, and any account on the computer can
+    // read a command line. The helper takes it as one line on stdin.
+    onStarted: {
+      write(root.pendingUrl + "\n")
+      root.pendingUrl = ""
+    }
 
     stdout: StdioCollector {
       id: output

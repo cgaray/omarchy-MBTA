@@ -74,6 +74,7 @@ Column {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.hiddenCount > 0
     text: "+" + root.hiddenCount + (root.hiddenCount === 1 ? " more alert" : " more alerts")
     color: Qt.alpha(root.foreground, 0.6)

@@ -20,6 +20,7 @@ Rectangle {
   color: Qt.alpha(root.tint, 0.20)
 
   Text {
+    textFormat: Text.PlainText
     anchors.centerIn: parent
     text: root.level === "info" ? "i" : "!"
     color: root.tint

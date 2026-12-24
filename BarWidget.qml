@@ -217,6 +217,7 @@ BarWidget {
       }
 
       Text {
+        textFormat: Text.PlainText
         visible: !(button.bar && button.bar.vertical) && text !== ""
         anchors.verticalCenter: parent.verticalCenter
         text: arrivalFeed.errorText !== "" ? "!" : (arrivalFeed.hasData ? arrivalFeed.nextLabel : "")

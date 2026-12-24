@@ -33,6 +33,15 @@ var TYPE_FALLBACK_COLORS = {
   4: "008EAA"  // ferry
 }
 
+// Longest name or label the views are asked to lay out, and how many departure
+// rows and alert entities one response may add. All sit well above what the MBTA
+// sends for twenty of its busiest stations.
+var MAX_NAME = 160
+var MAX_ID = 80
+var MAX_BADGE = 12
+var MAX_GROUPS_PER_STOP = 60
+var MAX_BOARD_ENTITIES = 1000
+
 function boundedText(value, maxLength) {
   return String(value === undefined || value === null ? "" : value).slice(0, maxLength)
 }
@@ -172,7 +181,7 @@ function parseLineStops(payload) {
     if (name === "") continue
     var parent = stop.relationships && stop.relationships.parent_station
       && stop.relationships.parent_station.data
-    var id = parent && parent.id ? String(parent.id) : String(stop.id)
+    var id = boundedText(parent && parent.id ? parent.id : stop.id, MAX_ID)
     if (!out.length || out[out.length - 1].id !== id) out.push({ id: id, name: name })
   }
   return out
@@ -233,11 +242,11 @@ function parseVehicles(payload, orderedStops) {
     if (fraction > 1) fraction = 1
 
     var entry = {
-      id: String(v.id),
+      id: boundedText(v.id, MAX_ID),
       fraction: fraction,
       status: status,
       stopId: routeStopId,
-      label: String(attrs.label || "")
+      label: boundedText(attrs.label, MAX_BADGE * 2)
     }
     // One vehicle per trip id; keep whichever reports the freshest position
     // (later entries win, matching sort order upstream).
@@ -310,7 +319,9 @@ function parseAlerts(payload, scope) {
   var routeScope = scope && scope.routeId ? String(scope.routeId) : ""
 
   var out = []
-  for (var i = 0; i < data.length; i++) {
+  // A board matches every entity against every row, so its total is bounded.
+  var remaining = stopSet ? MAX_BOARD_ENTITIES : Infinity
+  for (var i = 0; i < data.length && remaining > 0; i++) {
     var alert = data[i]
     if (!alert || !alert.id || !alert.attributes) continue
     var header = boundedText(alert.attributes.header, 400).replace(/^\s+|\s+$/g, "")
@@ -319,7 +330,7 @@ function parseAlerts(payload, scope) {
     var seen = dictionary()
     var entities = []
     var rawEntities = boundedList(alert.attributes.informed_entity, 5000)
-    for (var e = 0; e < rawEntities.length; e++) {
+    for (var e = 0; e < rawEntities.length && remaining > 0; e++) {
       var raw = rawEntities[e]
       if (!raw || entityText(raw.facility, 80) !== "") continue
       var entity = {
@@ -336,6 +347,7 @@ function parseAlerts(payload, scope) {
       if (seen[key]) continue
       seen[key] = true
       entities.push(entity)
+      remaining--
     }
     if (!entities.length) continue
 
@@ -500,6 +512,10 @@ function readableTextColor(hex) {
 // Badge label for a route: short names win ("B", "SL1"), color words come
 // next ("Red"), commuter rail collapses to "CR".
 function routeBadgeLabel(route) {
+  return boundedText(fullBadgeLabel(route), MAX_BADGE)
+}
+
+function fullBadgeLabel(route) {
   if (!route) return "?"
   var attrs = route.attributes || {}
   var shortName = String(attrs.short_name || "").replace(/^\s+|\s+$/g, "")
@@ -546,11 +562,11 @@ function parentStationMap(stopIndex) {
 
     var rel = stop && stop.relationships && stop.relationships.parent_station
     if (!rel || !rel.data || !rel.data.id) {
-      if (!names[id]) names[id] = String(stop.attributes.name)
+      if (!names[id]) names[id] = boundedText(stop.attributes.name, MAX_NAME)
       continue
     }
     var parentId = String(rel.data.id)
-    if (!names[parentId]) names[parentId] = String(stop.attributes.name)
+    if (!names[parentId]) names[parentId] = boundedText(stop.attributes.name, MAX_NAME)
   }
   return names
 }
@@ -565,7 +581,7 @@ function resolveConfiguredStopId(stopRelId, stopIndex, configuredSet, parentName
   var parent = rel && rel.data ? String(rel.data.id) : ""
   if (parent !== "" && configuredSet[parent]) return parent
   // Last resort: some platforms ship without relationship data but share a name.
-  var name = stop && stop.attributes ? String(stop.attributes.name || "") : ""
+  var name = stop && stop.attributes ? boundedText(stop.attributes.name, MAX_NAME) : ""
   if (name !== "" && parentNames) {
     for (var pid in parentNames) {
       if (configuredSet[pid] && parentNames[pid] === name) return pid
@@ -684,6 +700,8 @@ function buildBoard(rows, stopIndex, configuredIds, nowMs, cap) {
       if (groups[g].key === key) { group = groups[g]; break }
     }
     if (!group) {
+      // Rows are in time order, so the ones left out are the furthest away.
+      if (groups.length >= MAX_GROUPS_PER_STOP) continue
       var route = stopIndex.route[row.routeId]
       group = {
         key: key,
@@ -919,7 +937,7 @@ function escapeRegExp(text) {
 
 // ---- Nearby-station search -------------------------------------------------
 //
-// Origin comes from raw "lat,lon" typed by the user or an IP lookup.
+// Origin comes from raw "lat,lon" typed by the user or a geocoded address.
 // The MBTA geo endpoint takes its radius in degrees; users think in km.
 
 function parseLatLon(text) {
@@ -971,7 +989,7 @@ function nearbyUrl(latitude, longitude, radiusKm) {
 }
 
 // Address → coordinates via OpenStreetMap's Nominatim (free, no key; usage
-// policy asks for an identifying User-Agent, which curl sends as -A).
+// policy asks for an identifying User-Agent, which bin/mbta-fetch sends).
 function geocodeUrl(query) {
   return "https://nominatim.openstreetmap.org/search"
     + "?format=jsonv2&limit=3&q=" + encodeURIComponent(boundedText(query, 200))
